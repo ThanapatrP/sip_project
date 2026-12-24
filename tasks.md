@@ -12,7 +12,7 @@ Just usable. One image, one hardcoded shader, no blocks yet.
 
 **Done when:** I can open an image, see it with one effect applied, move one slider, and save a PNG.
 
-- [ ] 1.1 Remove the Vite template; add an empty layout: side panel + canvas area
+- [x] 1.1 Remove the Vite template; add an empty layout: side panel + canvas area
 - [ ] 1.2 Open an image with a file picker and drag-and-drop
 - [ ] 1.3 GL module: create a WebGL2 context, compile and link a shader, show compile errors
 - [ ] 1.4 Draw a fullscreen triangle in one solid color
