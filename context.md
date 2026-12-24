@@ -7,7 +7,7 @@
 A web app for **easy-to-use but stylized image processing**: halftone, posterization, outlining and similar effects. The goal is distinctive, artistic output with a simple UI, not a general-purpose photo editor.
 
 ## Status
-Idea stage; prototype test page in `examples/shader-test.html`. Target: portfolio/learning project. Platforms: web + desktop (macOS, Windows). No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
+Scaffolded (Vite, Tailwind, Vitest, Tauri 2); no app code yet. Target: portfolio/learning project. Platforms: web + desktop (macOS, Windows). No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
 
 ## Tech stack *(decided 2026-12-24)*
 One codebase: a web app, wrapped as a desktop app.

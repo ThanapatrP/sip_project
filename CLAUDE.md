@@ -8,9 +8,9 @@ SIP (Stylized Image Processing): a web app for stylized image effects — halfto
 **Read `context.md` first.** It holds the concept, assessment, roadmap, algorithms and open decisions. Don't duplicate it here.
 
 ## Current state
-- Idea stage. Repo is empty, nothing scaffolded.
-- Stack: **Vite + React + TypeScript**. Processing runs client-side.
-- **Do not pick libraries (WebGL helpers, encoding) or scaffold on your own.** Open decisions are listed in `context.md` — ask before resolving any of them.
+- Scaffolded: Vite + React + TypeScript, Tailwind, Vitest, Tauri 2. No app code yet; `src/App.tsx` is still the Vite template.
+- The full stack is decided in `context.md` → Tech stack. Zustand, dnd-kit, CodeMirror and `jsonc-parser` are chosen but not installed yet. Processing runs client-side.
+- **Do not pick libraries outside that list on your own.** Open decisions are listed in `context.md` — ask before resolving any of them.
 - When a decision is made, record it in `context.md` (tick the box + add a line to the Decision log).
 
 ## How to work with me (Gerr)
@@ -29,4 +29,11 @@ SIP (Stylized Image Processing): a web app for stylized image effects — halfto
 - Watch performance and output size (texture sizes, per-frame costs) from the start.
 
 ## Commands
-_(none yet — fill in once the project is scaffolded: install, dev, build, test, lint)_
+- Install: `npm install`
+- Web dev server: `npm run dev` (http://localhost:5173, fixed port; must match `devUrl` in `src-tauri/tauri.conf.json`)
+- Type-check + web build: `npm run build`
+- Preview the web build: `npm run preview`
+- Test: `npm test` (watch mode), `npm test -- --run` (once)
+- Lint: `npm run lint`
+- Desktop dev: `npm run tauri dev` (needs Rust)
+- Desktop build: `npm run tauri build`
