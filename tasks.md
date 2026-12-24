@@ -1,0 +1,122 @@
+# Tasks
+
+Work plan for SIP. Design details live in `context.md`; this file only tracks what to build and in what order.
+
+- One task should fit in one sitting and one commit. If it doesn't, split it.
+- A phase is finished when everything under **Done when** is true, not when every box is ticked.
+- Tasks marked **(decide)** need an answer first. Record it in `context.md`.
+
+## Phase 1: Basic UI
+
+Just usable. One image, one hardcoded shader, no blocks yet.
+
+**Done when:** I can open an image, see it with one effect applied, move one slider, and save a PNG.
+
+- [ ] 1.1 Remove the Vite template; add an empty layout: side panel + canvas area
+- [ ] 1.2 Open an image with a file picker and drag-and-drop
+- [ ] 1.3 GL module: create a WebGL2 context, compile and link a shader, show compile errors
+- [ ] 1.4 Draw a fullscreen triangle in one solid color
+- [ ] 1.5 Upload the image as a texture (max 2048 px on the longest side) and show it unchanged
+- [ ] 1.6 Apply the Bayer shader with a hardcoded palette
+- [ ] 1.7 One slider that updates a uniform and redraws
+- [ ] 1.8 Save the result as PNG
+- [ ] 1.9 Hold a button to see the original
+
+Watch out: React StrictMode mounts components twice in dev, so GL setup needs a matching cleanup.
+
+## Phase 2: Modular effects
+
+The core of the app: a pipeline of blocks that can be changed while it runs.
+
+**Done when:** I can add, remove, reorder, turn off and adjust blocks, the image updates correctly each time, and a new effect can be added without touching the engine.
+
+### Engine
+- [ ] 2.1 **(decide)** Pixel conventions: sRGB or linear values in frames, premultiplied alpha or not, which way Y points
+- [ ] 2.2 Shared shader header with the built-in names (`PREV`, `ORIGINAL`, `UV`, `COLOR`, `RESOLUTION`, `PIXEL_SIZE`)
+- [ ] 2.3 Types: `Frame`, `Effect`, `Step`, `ParamSchema`
+- [ ] 2.4 Render into a texture through a framebuffer, then draw that texture to the screen
+- [ ] 2.5 Run a list of blocks in order with async `run()`; discard results from outdated runs
+- [ ] 2.6 Support several GPU steps inside one block
+- [ ] 2.7 Texture pool keyed by size
+- [ ] 2.8 Cache each block's output; re-run only from the changed block onward
+- [ ] 2.9 Effect registry with two tiny test effects (invert, brightness)
+
+### Block list
+- [ ] 2.10 Zustand store for the block list and params
+- [ ] 2.11 Show the list; add and remove blocks
+- [ ] 2.12 Turn a block on and off
+- [ ] 2.13 Generate a block's controls from its `ParamSchema`
+- [ ] 2.14 Drag to reorder with dnd-kit
+
+### Presets
+- [ ] 2.15 Convert the pipeline to preset JSON and back, with tests
+- [ ] 2.16 Save and open a preset file; show a clear error if it is invalid
+- [ ] 2.17 Export the image at full size, not the 2048 px preview
+
+Not in this phase: CPU steps. Only the type exists until an effect needs one.
+
+## Phase 3: Built-in effects
+
+Written in plain GLSL with the shared header from 2.2. No custom shader block yet.
+
+**Done when:** every effect below works alone and combined with the others, and looks the same in the preview and the full-size export.
+
+For each effect: write the shader, define its params, add a CPU reference with a test where practical, and check it in Chrome.
+
+- [ ] 3.1 Posterize
+- [ ] 3.2 Halftone (rotated grid, dot shapes)
+- [ ] 3.3 Outline (Sobel)
+- [ ] 3.4 Smoother outline: blur, then Sobel, then threshold (first real multi-step block)
+- [ ] 3.5 `analyze()`: small readback plus k-means, with tests
+- [ ] 3.6 **(decide)** How a step receives the result of `analyze()`
+- [ ] 3.7 Palette snap
+- [ ] 3.8 Bayer dither using the extracted palette (2×2, 4×4, 8×8)
+- [ ] 3.9 Lock palette: later blocks reuse an earlier palette
+- [ ] 3.10 Make 3 to 5 starter presets that show the effects off
+
+Optional: pixel sorting. It would be the first effect with a CPU step, so it includes building the CPU path.
+
+## Phase 4: UI polish
+
+**Done when:** someone who has never seen the app can load an image and get a result they like without help.
+
+- [ ] 4.1 Visual pass: spacing, type, colors, icons
+- [ ] 4.2 Starter preset picker with thumbnails
+- [ ] 4.3 Zoom and pan the canvas
+- [ ] 4.4 Undo and redo
+- [ ] 4.5 Empty, loading and error states
+- [ ] 4.6 Recover when the GPU context is lost
+- [ ] 4.7 Keyboard use and focus states
+- [ ] 4.8 Small window sizes
+- [ ] 4.9 Watch one person use it without helping; fix the biggest problem
+
+## Phase 5: `sip_pass` and the custom shader block
+
+**Done when:** I can write a `sip_pass` shader in the app, get controls from its uniforms, see errors on the right line, and save it in a preset.
+
+- [ ] 5.1 Transpiler: `shader_type`, header, `main()`, correct error line numbers, with tests
+- [ ] 5.2 Parse uniforms, hints and defaults into a `ParamSchema`, with tests
+- [ ] 5.3 `uses palette;` directive
+- [ ] 5.4 Clear errors for reserved names, unknown hints and unsupported types
+- [ ] 5.5 Custom shader block running in the pipeline
+- [ ] 5.6 CodeMirror editor with GLSL highlighting; recompile shortly after typing stops
+- [ ] 5.7 On a compile error, keep showing the last working result
+- [ ] 5.8 Save custom blocks in presets
+- [ ] 5.9 Warn before running custom code from an opened preset
+- [ ] 5.10 **(decide)** Which helper functions to include, and how to name them
+- [ ] 5.11 Two or three example shaders
+
+## Releases
+
+Web is the main platform. Desktop starts only once the web version is online and stable.
+
+- [ ] R1 Web: deploy to a static host (after phase 3, then on every release)
+- [ ] R2 Windows: `.exe` built by CI, tested on a real Windows machine
+- [ ] R3 Safari: test every effect, open, save and export; fix what breaks (needed before macOS, which uses the same engine)
+- [ ] R4 macOS: ad-hoc signed `.dmg` built by CI
+
+## Not scheduled yet
+
+- Share links (URL hash or database, still open)
+- JSONC preset export with generated comments
+- GIF, then video

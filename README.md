@@ -6,7 +6,7 @@ A web app for stylized image effects such as halftone, posterize, outline and di
 
 ## Stack
 
-React, TypeScript, Vite, Tailwind CSS and raw WebGL2, with Tauri 2 for the macOS and Windows apps.
+React, TypeScript, Vite, Tailwind CSS and raw WebGL2, with Tauri 2 for the desktop apps (Windows, then macOS) planned after the web version.
 
 ## Development
 

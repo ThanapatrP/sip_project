@@ -7,10 +7,10 @@
 A web app for **easy-to-use but stylized image processing**: halftone, posterization, outlining and similar effects. The goal is distinctive, artistic output with a simple UI, not a general-purpose photo editor.
 
 ## Status
-Scaffolded (Vite, Tailwind, Vitest, Tauri 2); no app code yet. Target: portfolio/learning project. Platforms: web + desktop (macOS, Windows). No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
+Scaffolded (Vite, Tailwind, Vitest, Tauri 2); no app code yet. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
 
 ## Tech stack *(decided 2026-12-24)*
-One codebase: a web app, wrapped as a desktop app.
+One codebase: the web app is the main product. Desktop apps are wrappers around it and come later: Windows first, then macOS. No feature may depend on desktop.
 
 | Layer | Choice | Notes |
 |---|---|---|
@@ -30,7 +30,7 @@ One codebase: a web app, wrapped as a desktop app.
 
 **Platform layer rule:** everything platform-specific (open/save files, recent files, OS drag-and-drop) goes behind one `platform` module: web uses `<input type="file">` + downloads, desktop uses Tauri dialogs/fs. Nothing else in the app knows which platform it runs on.
 
-**Two rendering engines:** the macOS app (and Safari users) run on WebKit; the Windows app (and Chrome/Edge users) run on Chromium. Test shaders on both. If WebGL differences become a real problem, Electron (same Chromium everywhere, much larger app) is the fallback.
+**Two rendering engines:** the macOS app (and Safari users) run on WebKit; the Windows app (and Chrome/Edge users) run on Chromium. **For now, build and test on Chrome only**; Safari/WebKit gets one fixing pass before the macOS app (see `tasks.md` → Releases). To keep that pass small: use only core WebGL2, no optional extensions or Chrome-only browser APIs without a fallback, and keep GL code inside the GL module. If WebGL differences become a real problem, Electron (same Chromium everywhere, much larger app) is the fallback.
 
 ## Distribution *(decided 2026-12-24)*
 - **Web:** static hosting, free.
@@ -252,4 +252,6 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-24 — Ship unsigned: `.dmg` (ad-hoc signed) and `.exe` — keep it free; users get one-time OS warnings, documented in the README.
 - 2026-12-24 — Bayer for dithering; dropped Floyd–Steinberg — Bayer looks good and runs in one GPU pass; Floyd–Steinberg is sequential, so it would need a slow CPU step.
 - 2026-12-24 — `Effect.passes` becomes `steps` (GPU or CPU), and `block.run()` is async — some effects can't be done in a shader; built-in blocks only.
+- 2026-12-24 — Platform order: web (main), then Windows, then macOS — one version to finish and ship first.
+- 2026-12-24 — Chrome only for now; Safari support postponed — less testing while building; WebGL2 is a shared standard, so fixes should be local.
 - 2026-12-21 — Dropped SVG / print-ready vector export — out of scope; output is raster only.
