@@ -2,57 +2,85 @@
 // with it. React creates it, calls setImage()/draw() when something changes,
 // and calls dispose() on cleanup; it never touches GL itself.
 //
-// For now (task 1.6) it uploads the image as a texture and draws it
-// unchanged. Effects come next: 1.7 swaps in the Bayer shader.
+// For now (task 1.7) it draws the image through one hardcoded effect, Bayer
+// dithering, straight to the canvas. Phase 2 replaces this with the block
+// pipeline.
+//
+// The shader (glsl/bayer.ts) does the two conversions that belong to the
+// final draw, and only there:
+//  1. The Y flip. gl_FragCoord counts canvas rows from the *bottom*; our
+//     textures store the image's *top* row first (context.md → Pixel
+//     conventions). So canvas row y reads texture row (height - 1 - y).
+//     If images ever show upside down, that is the place to look.
+//  2. Premultiplying. Our pixels are straight alpha; the canvas expects
+//     premultiplied, so rgb is multiplied by alpha on the way out.
+// It reads pixels with texelFetch (one exact texel, no blending of
+// neighbors), which works because the canvas is exactly the texture's size;
+// CSS does all the on-screen scaling.
 
+import { srgbToOklab } from '../color/oklab'
+import { MAX_PALETTE } from '../color/palettes'
+import type { RGB } from '../color/rgb'
+import { bayerThresholds } from '../dither/bayer'
 import { createContext } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
+import { BAYER_FRAGMENT_SHADER, MAX_BAYER } from './glsl/bayer'
 import { createProgram } from './shader'
 
-// The display pass: copies the texture to the canvas, one texel per canvas
-// pixel. Two conversions happen here, and only here:
-//
-// 1. The Y flip. gl_FragCoord counts canvas rows from the *bottom*; our
-//    textures store the image's *top* row first (context.md → Pixel
-//    conventions). So canvas row y reads texture row (height - 1 - y).
-//    If images ever show upside down, this line is the place to look.
-//
-// 2. Premultiplying. Our pixels are straight alpha; the canvas expects
-//    premultiplied, so rgb is multiplied by alpha on the way out.
-//
-// texelFetch reads one exact texel by integer position: no filtering, so no
-// blending of neighbors. That works because the canvas is exactly the
-// texture's size (see setImage); CSS does all the on-screen scaling.
-const DISPLAY_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-
-uniform sampler2D u_image;
-out vec4 color;
-
-void main() {
-  ivec2 size = textureSize(u_image, 0);
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  vec4 c = texelFetch(u_image, ivec2(p.x, size.y - 1 - p.y), 0);
-  color = vec4(c.rgb * c.a, c.a);
+export interface DitherSettings {
+  /** Up to MAX_PALETTE sRGB colors. */
+  palette: readonly RGB[]
+  /** Bayer matrix size: 2, 4 or 8. */
+  matrixSize: number
+  /** Nudge size in OKLab lightness (0–1). 0 = plain nearest color, no dithering. */
+  strength: number
+  /**
+   * One matrix cell, as a fraction of the image's shorter side (sizes are
+   * relative, context.md → Presets → Rules). Rounded to whole pixels, at least 1.
+   */
+  cellSize: number
 }
-`
+
+const UNIFORMS = [
+  'u_image',
+  'u_palette',
+  'u_paletteOklab',
+  'u_paletteSize',
+  'u_bayer',
+  'u_bayerSize',
+  'u_strength',
+  'u_cellPx',
+] as const
+type UniformName = (typeof UNIFORMS)[number]
 
 export class Renderer {
   private readonly gl: WebGL2RenderingContext
   private readonly program: WebGLProgram
+  // Where each uniform lives in the linked program. Looked up once: the
+  // lookup is a string search, too slow to repeat on every draw.
+  private readonly uniforms: Record<UniformName, WebGLUniformLocation | null>
   private texture: WebGLTexture | null = null
+  private textureSize = { width: 0, height: 0 }
+
+  // Reused upload buffers: GLSL arrays have a fixed size, so these always
+  // hold the full MAX_* length, with only the first entries in use.
+  private readonly paletteData = new Float32Array(MAX_PALETTE * 3)
+  private readonly paletteOklabData = new Float32Array(MAX_PALETTE * 3)
+  private readonly bayerData = new Float32Array(MAX_BAYER * MAX_BAYER)
 
   /** Throws GLUnavailableError or ShaderError if the GPU can't be set up. */
   constructor(canvas: HTMLCanvasElement) {
     const gl = (this.gl = createContext(canvas))
-    this.program = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: DISPLAY_FRAGMENT_SHADER })
+    this.program = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: BAYER_FRAGMENT_SHADER })
+    this.uniforms = Object.fromEntries(
+      UNIFORMS.map((name) => [name, gl.getUniformLocation(this.program, name)]),
+    ) as Record<UniformName, WebGLUniformLocation | null>
 
     // A sampler uniform holds a texture *unit* number, not a texture: the
     // shader reads whatever texture is bound to that unit at draw time. We
-    // only use unit 0, so this is set once. (Uniform locations are a string
-    // lookup, so we never repeat them per draw.)
+    // only use unit 0, so this is set once.
     gl.useProgram(this.program)
-    gl.uniform1i(gl.getUniformLocation(this.program, 'u_image'), 0)
+    gl.uniform1i(this.uniforms.u_image, 0)
 
     // Upload rules for our pixel conventions: no Y flip, no premultiplying.
     // ImageBitmaps ignore these two flags (their own createImageBitmap
@@ -86,19 +114,22 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 
+    this.textureSize = { width: bitmap.width, height: bitmap.height }
     this.resize(bitmap.width, bitmap.height)
   }
 
-  /** Draws the current image to the canvas. Does nothing before setImage(). */
-  draw() {
+  /** Draws the current image, dithered, to the canvas. Does nothing before setImage(). */
+  draw(settings: DitherSettings) {
     const gl = this.gl
     if (!this.texture) return
+    gl.useProgram(this.program)
+    this.setDitherUniforms(settings)
+
     // Map clip space (-1…1) onto the whole canvas. drawingBuffer* rather
     // than canvas.width/height: if the canvas is bigger than the GPU allows,
     // the browser silently makes the real buffer smaller, and these report
     // the size it actually got.
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
-    gl.useProgram(this.program)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, this.texture)
     // Three vertices, no vertex buffer: the vertex shader computes the corners from gl_VertexID.
@@ -115,6 +146,31 @@ export class Renderer {
     if (this.texture) gl.deleteTexture(this.texture)
     this.texture = null
     gl.deleteProgram(this.program)
+  }
+
+  private setDitherUniforms({ palette, matrixSize, strength, cellSize }: DitherSettings) {
+    const gl = this.gl
+    const u = this.uniforms
+
+    const colors = palette.slice(0, MAX_PALETTE)
+    colors.forEach((rgb, i) => {
+      this.paletteData.set(rgb, i * 3)
+      // Converted here, once per draw (a few dozen colors), instead of in
+      // the shader, where it would run again for every pixel.
+      this.paletteOklabData.set(srgbToOklab(rgb), i * 3)
+    })
+    gl.uniform3fv(u.u_palette, this.paletteData)
+    gl.uniform3fv(u.u_paletteOklab, this.paletteOklabData)
+    gl.uniform1i(u.u_paletteSize, colors.length)
+
+    const size = Math.min(matrixSize, MAX_BAYER)
+    this.bayerData.set(bayerThresholds(size))
+    gl.uniform1fv(u.u_bayer, this.bayerData)
+    gl.uniform1i(u.u_bayerSize, size)
+
+    gl.uniform1f(u.u_strength, strength)
+    const shorterSide = Math.min(this.textureSize.width, this.textureSize.height)
+    gl.uniform1f(u.u_cellPx, Math.max(1, Math.round(cellSize * shorterSide)))
   }
 
   /** Sets the canvas's real pixel size: what the GPU draws into. Its size on screen is separate (CSS). */

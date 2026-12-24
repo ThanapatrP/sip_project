@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEventHandler } from 'react'
-import { Renderer, ShaderError } from '../gl'
+import { PICO8 } from '../color/palettes'
+import { Renderer, ShaderError, type DitherSettings } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
@@ -17,6 +18,16 @@ interface Props {
     onPointerCancel: PointerEventHandler<HTMLElement>
     onLostPointerCapture: PointerEventHandler<HTMLElement>
   }
+}
+
+// Task 1.7: one hardcoded effect. The 1.8 slider will drive one of these values.
+const DITHER: DitherSettings = {
+  palette: PICO8,
+  matrixSize: 4,
+  // Below PICO-8's typical lightness gaps, so pure palette colors stay clean.
+  strength: 0.15,
+  // ≈ 2 working pixels per matrix cell on a 2048 × 1365 working copy.
+  cellSize: 0.0015,
 }
 
 // The WebGL canvas, placed by pan/zoom.
@@ -65,7 +76,7 @@ export function ImageView({ image, view, isPanning, handlers }: Props) {
     const renderer = rendererRef.current
     if (!renderer) return
     renderer.setImage(bitmap)
-    renderer.draw()
+    renderer.draw(DITHER)
   }, [bitmap])
 
   // How big one working pixel is on screen, in CSS pixels. Above 1, pixels
