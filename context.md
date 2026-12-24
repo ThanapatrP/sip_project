@@ -1,0 +1,241 @@
+# Project Context: Stylized Image Processing (SIP)
+
+> Source of truth for product direction, decisions and open questions.
+> Update this file whenever a decision is made. `CLAUDE.md` holds working rules for Claude.
+
+## Concept
+A web app for **easy-to-use but stylized image processing**: halftone, posterization, outlining and similar effects. The goal is distinctive, artistic output with a simple UI, not a general-purpose photo editor.
+
+## Status
+Idea stage; prototype test page in `examples/shader-test.html`. Target: portfolio/learning project. Platforms: web + desktop (macOS, Windows). No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
+
+## Tech stack *(decided 2026-12-24)*
+One codebase: a web app, wrapped as a desktop app.
+
+| Layer | Choice | Notes |
+|---|---|---|
+| UI | React + TypeScript + Vite | |
+| Styling | Tailwind CSS | |
+| State | Zustand | Block list, params, UI state |
+| Block reordering | dnd-kit | Sortable vertical list |
+| Shader editor | CodeMirror 6 | GLSL highlighting; lighter than Monaco |
+| GPU | **Raw WebGL2**, wrapped in our own small module | Not WebGPU yet: Safari needs macOS 26+, and Tauri on macOS uses the system WebKit |
+| CPU-heavy work (k-means, analysis) | Web Worker | Keeps the UI responsive |
+| Preset files | `jsonc-parser` | |
+| Local storage | IndexedDB (web), files (desktop) | No accounts, no backend |
+| Tests | Vitest | Transpiler, k-means, preset parsing |
+| Desktop | **Tauri 2** | Small bundles; uses WKWebView (macOS) and WebView2 (Windows) |
+| Web hosting | Static host (Cloudflare Pages or GitHub Pages) | No server |
+| CI / builds | GitHub Actions + `tauri-action` | Builds `.dmg` and `.exe` |
+
+**Platform layer rule:** everything platform-specific (open/save files, recent files, OS drag-and-drop) goes behind one `platform` module: web uses `<input type="file">` + downloads, desktop uses Tauri dialogs/fs. Nothing else in the app knows which platform it runs on.
+
+**Two rendering engines:** the macOS app (and Safari users) run on WebKit; the Windows app (and Chrome/Edge users) run on Chromium. Test shaders on both. If WebGL differences become a real problem, Electron (same Chromium everywhere, much larger app) is the fallback.
+
+## Distribution *(decided 2026-12-24)*
+- **Web:** static hosting, free.
+- **macOS:** `.dmg`, **not notarized** (no $99/yr Apple Developer Program for now).
+  - Must be at least **ad-hoc signed** (`signingIdentity: "-"` in Tauri config): Apple silicon Macs refuse to run completely unsigned code.
+  - Users will see a "could not verify" / "damaged" warning on first open. Fix: System Settings → Privacy & Security → **Open Anyway**. Recent macOS no longer offers the right-click → Open shortcut. Power users: `xattr -dr com.apple.quarantine /Applications/SIP.app`.
+- **Windows:** `.exe` (Tauri NSIS installer), **unsigned**.
+  - SmartScreen shows "Windows protected your PC" → **More info → Run anyway**. Some antivirus tools may flag unsigned new apps; some workplaces block them.
+  - Needs WebView2: built into Windows 11, usually present on Windows 10. The NSIS installer can bootstrap it if missing.
+- **Mitigations:** GitHub Releases built by CI (public, reproducible), SHA-256 checksums for every file, and a README section with screenshots of the macOS/Windows "open anyway" steps.
+- **Possible upgrades later:** Apple Developer Program ($99/yr) for notarization; Microsoft Store (free for individuals, Store signs MSIX packages); installable PWA.
+
+## Honest assessment (from initial review)
+- **As a product, as originally described: 5/10.** "Stylized filters, easy to use" has no differentiator. Photopea, Photoshop, Canva and many small single-purpose web tools already offer halftone, posterize and outline. Filters alone are easy to copy.
+- **As a learning or portfolio project: 8/10.** Covers real CS topics (convolution, color quantization, sampling and dithering, GPU shaders, performance work) and produces a portfolio piece that looks good on screen.
+- **Main open question:** *Who exactly is this for?* "People who want cool effects" is too vague. *(Resolved: portfolio/learning first.)*
+- Market not researched yet. Check whether existing tools already do the chosen angle well before committing.
+
+## Features
+
+### 1. Presets: Effect block pipeline *(decided 2026-12-21, block model 2026-12-23)*
+- A preset is an ordered list of **Effect blocks**. Each block takes the previous block's output as its input image and produces a new image for the next block, until the last block (a pipeline, not blended layers). See *Pipeline architecture* below.
+- Block types:
+  - **Built-in blocks** (`"type": "builtin"`): effects shipped with the app. Can run several GPU passes and an optional `analyze` step (e.g. *Palette snap* runs k-means on its input, then a snap shader).
+  - **Custom shader block** (`"type": "custom"`): the user writes or imports a shader in the SIP shading language (see 3). One fragment pass.
+- **Formats** *(decided 2026-12-21)*:
+  - **In the app and in share links:** plain JSON (compact, `JSON.parse`/`JSON.stringify`).
+  - **File export:** JSONC (`.sip.jsonc`). The app generates the comments from effect metadata (what each effect and param does, units, ranges), so exported files explain themselves.
+  - **File import:** accepts JSON or JSONC (use `jsonc-parser`; don't strip comments with a regex, since GLSL `source` strings can contain `//`). Comments are thrown away on import.
+  - Anything the user wants kept goes in the optional `name` / `note` fields (on the preset and on each block). These survive saving and show in the UI.
+  - Pick one JSONC flavor: comments + trailing commas (VS Code style).
+- Sharing: URL hash for small presets; a database is an option later.
+- Example:
+  ```json
+  {
+    "format": 1,
+    "name": "Tinted halftone",
+    "seed": 1234,
+    "blocks": [
+      { "type": "builtin", "effect": "posterize", "version": 1, "note": "4 colors keeps it graphic", "params": { "colors": 4 } },
+      { "type": "custom", "name": "tint",
+        "source": "shader_type sip_pass;\nuniform vec3 tint : color = vec3(1.0, 0.5, 0.2);\nvoid fragment() { COLOR = texture(PREV, UV) * vec4(tint, 1.0); }",
+        "params": { "tint": [1.0, 0.5, 0.2] } },
+      { "type": "builtin", "effect": "halftone", "version": 1, "params": { "cell": 0.01, "angle": 45 }, "enabled": true }
+    ]
+  }
+  ```
+- Rules:
+  - **Named params only**, never positional.
+  - **Sizes are relative** to the image (a fraction of the shorter side), so a preset looks the same at any resolution.
+  - `format` versions the file. Each builtin has its own `version`, so improving an effect doesn't silently change old presets.
+  - Anything random uses the preset's `seed`, so results can be reproduced.
+  - Every block can read both `PREV` (previous block's output) and `ORIGINAL` (source image).
+  - Optional `enabled` flag per block (default `true`).
+  - Optional `name` / `note` on the preset and on each block.
+  - Loading a preset that contains Custom shader blocks shows a warning before any custom code runs.
+- Value: repeatable, shareable workflows. *Not* a network-effect moat for a small tool.
+
+### 2. Video and GIF processing *(liked, 6/10: higher ceiling, much higher risk)*
+- Few tools apply stylized effects to clips.
+- Risks:
+  - **Temporal flicker** (biggest problem): per-frame posterize, dither and edge detection make colors jump and outlines jitter. Needs stabilization, e.g. a palette locked across frames or blending with the previous frame.
+  - **Performance:** 30 fps multi-step pipelines effectively require WebGL shaders.
+  - **Encoding in the browser:** WebCodecs (support still varies) or ffmpeg.wasm (heavy, slow).
+  - k-means posterization is expensive per frame.
+
+### 3. Custom shaders: SIP shading language *(decided 2026-12-21: "level B")*
+Used by the **Custom shader block**. GLSL ES 3.00 (WebGL2) plus Godot-style extras. **No custom parser**: the app does light text processing, then the browser's GLSL compiler validates the code.
+
+```glsl
+shader_type sip_pass;
+
+uniform float amount : range(0.0, 0.1) = 0.02;
+uniform vec3 tint : color = vec3(1.0, 0.5, 0.2);
+
+void fragment() {
+    vec4 c = texture(PREV, UV);
+    COLOR = vec4(c.rgb * tint, c.a);
+}
+```
+
+**Built-ins**
+| Name | Type | Meaning |
+|---|---|---|
+| `PREV` | `sampler2D` | Output of the previous block (this block's input) |
+| `ORIGINAL` | `sampler2D` | Source image |
+| `UV` | `vec2` | 0–1 texture coordinate |
+| `COLOR` | `vec4` (out) | This block's output pixel |
+| `TIME` | `float` | Seconds (GIF/video); `0.0` for still images |
+| `RESOLUTION` | `vec2` | Output size in pixels |
+| `PIXEL_SIZE` | `vec2` | `1.0 / RESOLUTION` |
+| `MAX_PALETTE` | `#define` (32) | Fixed array size / loop limit for palettes |
+| `PALETTE` | `vec3[MAX_PALETTE]` | Palette colors, sRGB 0–1 *(needs `uses palette;`)* |
+| `PALETTE_OKLAB` | `vec3[MAX_PALETTE]` | Same colors in OKLab, for comparing *(needs `uses palette;`)* |
+| `PALETTE_SIZE` | `int` | Number of valid entries; loop to `MAX_PALETTE` and `break` at this *(needs `uses palette;`)* |
+| `srgb_to_linear(vec3)` | function | Undo the sRGB gamma curve |
+| `srgb_to_oklab(vec3)` | function | sRGB → OKLab (same math as the app's JS version) |
+
+**Directives**
+- `uses palette;` → the engine supplies `PALETTE*` for this block: computed from the block's own input, or a locked palette from an earlier block (see *Metadata rules*). Without it, `PALETTE_SIZE` is 0. Explicit on purpose: detecting use from compiled uniforms would be hidden behavior.
+
+**Naming rules for built-ins**
+- App-provided data and constants: `UPPER_CASE` (like Godot). Users can't declare these names; the transpiler gives a clear error.
+- Every built-in is a permanent promise: shared presets depend on it, so changing one must be versioned like a built-in effect.
+
+**Uniform hints** (default value after `=`)
+- `range(min, max[, step])` → slider (`float` or `int`)
+- `color` → color picker (`vec3` / `vec4`)
+- no hint → numeric/vector input; `bool` → checkbox
+
+**Transpile steps**
+1. Check for and strip `shader_type sip_pass;`; read and strip directives (`uses palette;`).
+2. Parse `uniform` lines: collect name, type, hint and default to build the UI; strip the hints so the code is valid GLSL.
+3. Prepend the header: `#version 300 es`, precision, built-in declarations.
+4. Append `void main() { fragment(); }`.
+5. Compile. A `#line 1` at the end of the header makes error line numbers match the user's code.
+
+**Known limits**
+- Error quality depends on the browser/GPU compiler.
+- Unbounded loops can't be blocked, so they can hang the GPU. Mitigation: the shared-code warning plus WebGL context-loss recovery.
+- Tied to WebGL2. Moving to WebGPU (WGSL) would need translation.
+- One fragment pass per Custom shader block. No multi-pass custom shaders.
+- Possible later: "level C", a real parser and type checker for better errors and loop limits.
+
+## Pipeline architecture *(decided 2026-12-23)*
+
+### Frames
+Each block receives a **Frame** and returns a new Frame:
+```ts
+interface Frame {
+  texture: WebGLTexture;   // pixels, stay on the GPU
+  width: number;           // size can change between blocks (crop, pixelate, downscale)
+  height: number;
+  meta: { palette?: Palette /* later: histogram, average color, ... */ };
+}
+
+interface Effect<P> {
+  id: string; version: number;
+  params: ParamSchema<P>;                              // drives the UI
+  analyze?(input: ImageSample, params: P): unknown;    // optional whole-image step, cached
+  passes: ShaderPass[];                                // one or more GPU passes
+}
+
+let frame = fromImage(original);
+for (const block of blocks) frame = block.run(frame);
+draw(frame);                                           // only the last frame reaches the screen
+```
+- **Pixels and metadata travel separately.** Pixels are a GPU texture; `meta` is a CPU-side object. A shader can only output pixels, so anything about pixel content (palette, histogram) comes from an `analyze` step: render a small copy (~128 px), `readPixels` it, compute in JS.
+- **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image → `ORIGINAL`, palette → `PALETTE*`.
+- A Custom shader block is an Effect with one pass and no `analyze`.
+
+### Metadata rules
+- **Default: compute on request.** A block that needs a palette (built-in Palette snap, or a Custom shader with `uses palette;`) gets one computed from **its own input**, cached per frame. Always accurate; costs one readback per block that needs it.
+- **Lock (explicit):** a palette block can "lock palette", publishing its palette to `meta`; later blocks reuse it instead of recomputing (e.g. extract at block 2, reuse at the end). Never the default, because carried-forward metadata goes stale when blocks in between change the colors.
+
+### Caching and performance
+- Cache each block's output texture. When block N changes, re-run from N onward; blocks before it are reused.
+- Memory: a 12 MP RGBA8 frame ≈ 48 MB, so 6 cached frames ≈ 290 MB. **Cap the working resolution at 2048 px (longest side) while editing**; render full size only on export. 2048 is the minimum `MAX_TEXTURE_SIZE` WebGL2 guarantees, so the editor works on every device. Exports larger than the device's `MAX_TEXTURE_SIZE` would need tiling (not planned yet). Effects with pixel-based minimums (e.g. a 1 px dither cell) can look slightly different between preview and export; keep sizes relative to limit this.
+- Ping-pong between two textures only works when sizes match. Use a small texture pool keyed by size.
+- Readbacks for `analyze` happen only when something upstream changes.
+
+### Block list UI
+- Start with a **reorderable vertical list** (drag to reorder). A node graph (Blender-compositor style) is possible later; the `Effect` interface works for both.
+
+## Core algorithms
+- Color quantization: k-means, median cut
+- Dithering: ordered (Bayer), error diffusion (Floyd–Steinberg)
+- Halftone: grid sampling, rotated screens, dot shapes
+- Edge detection: Sobel, Canny
+- GPU versions of the above as fragment shaders
+
+## Roadmap
+1. **Still-image pipeline on WebGL from day one**, effects chained as Effect blocks (Frame pipeline). A complete product on its own if time runs out.
+2. **GIF support:** short, small, no audio. Safe place to solve flicker.
+3. **Video support:** only once the pipeline is fast and stable.
+
+## Open decisions
+- [x] Target user: owner / portfolio first
+- [x] Main angle: Effect block presets + Custom shader block; video/GIF later
+- [x] Pipeline model: sequential blocks, presets stored as JSON
+- [x] Custom shader language: GLSL + extras ("level B"), no custom parser
+- [x] Tech stack: Vite + React + TypeScript
+- [x] WebGL approach: raw WebGL2 in our own small module (not twgl, not three.js)
+- [x] Processing runs client-side (WebGL2 + Workers)
+- [x] Desktop: Tauri 2; macOS `.dmg` (ad-hoc signed, not notarized), Windows `.exe` (unsigned NSIS installer)
+- [x] Block model: Built-in blocks + Custom shader block, each passing a Frame (image + size + metadata) to the next
+- [x] Palette source: the block's own input by default; "lock palette" is an explicit option
+- [x] `shader_type` name: `sip_pass`
+- [ ] Built-in function library: which helpers beyond `srgb_to_linear` / `srgb_to_oklab`, and naming (e.g. `sip_` prefix)
+- [x] Working-resolution cap while editing: 2048 px longest side; export at full size
+- [ ] How presets are shared: URL hash vs database (note: presets with shader source can get too long for a URL)
+
+## Decision log
+_(add entries as `YYYY-MM-DD — decision — reason`)_
+- 2026-12-21 — Target is portfolio/learning first — removes pressure to find a market niche before building.
+- 2026-12-21 — Vite + React + TypeScript — processing is client-side, so no server framework is needed yet.
+- 2026-12-21 — Presets are a JSON list of sequential passes (builtin + user) — simple, versionable, no parser needed.
+- 2026-12-21 — Custom shaders use GLSL + Godot-style extras (level B) — small effort; a full parser can come later.
+- 2026-12-21 — JSON inside the app and in links; JSONC with generated comments for file export; import accepts both; `note` fields instead of user comments — comments don't survive saving.
+- 2026-12-23 — Effect block model: Built-in blocks + Custom shader block; each block passes a Frame (texture + size + meta) to the next — one interface for app effects and user shaders.
+- 2026-12-23 — Metadata is computed from each block's own input by default; "lock palette" is explicit — carried-forward metadata goes stale.
+- 2026-12-23 — Palette built-ins (`PALETTE`, `PALETTE_OKLAB`, `PALETTE_SIZE`, `MAX_PALETTE`) + `uses palette;` directive — palette extraction can't happen inside a fragment shader.
+- 2026-12-23 — Keep `shader_type sip_pass;`.
+- 2026-12-23 — Edit at max 2048 px longest side, export full size — 2048 is WebGL2's guaranteed minimum texture size; keeps cached frames ≈ 16 MB each.
+- 2026-12-24 — Stack: React + TS + Vite, Tailwind, Zustand, dnd-kit, CodeMirror 6, raw WebGL2, Web Workers, Vitest — one codebase for web and desktop.
+- 2026-12-24 — Desktop via Tauri 2 — much smaller than Electron; accept testing on WebKit (macOS) and Chromium (Windows).
+- 2026-12-24 — Ship unsigned: `.dmg` (ad-hoc signed) and `.exe` — keep it free; users get one-time OS warnings, documented in the README.
+- 2026-12-21 — Dropped SVG / print-ready vector export — out of scope; output is raster only.
