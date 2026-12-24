@@ -9,7 +9,7 @@
  * (and more, which the GPU simply cuts off). One triangle instead of two
  * avoids a diagonal seam where two triangles would meet.
  *
- * Draw it with `gl.drawArrays(gl.TRIANGLES, 0, 3)`. The draw itself comes in task 1.4.
+ * Draw it with `gl.drawArrays(gl.TRIANGLES, 0, 3)` (see renderer.ts).
  */
 export const FULLSCREEN_VERTEX_SHADER = `#version 300 es
 void main() {

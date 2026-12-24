@@ -2,7 +2,7 @@
 // with it. React creates it, calls setImage()/draw() when something changes,
 // and calls dispose() on cleanup; it never touches GL itself.
 //
-// For now (task 1.5) it uploads the image as a texture and draws it
+// For now (task 1.6) it uploads the image as a texture and draws it
 // unchanged. Effects come next: 1.7 swaps in the Bayer shader.
 
 import { createContext } from './context'
