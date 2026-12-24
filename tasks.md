@@ -18,7 +18,7 @@ Just usable. One image, one hardcoded shader, no blocks yet.
 - [x] 1.4 Draw a fullscreen triangle in one solid color
 - [x] 1.5 **(decide)** Pixel conventions: sRGB, Y down, straight alpha (see `context.md` → Pixel conventions)
 - [x] 1.6 Upload the image as a texture (max 2048 px on the longest side) and show it unchanged
-- [ ] 1.7 Apply the Bayer shader with a hardcoded palette
+- [x] 1.7 Apply the Bayer shader with a hardcoded palette
 - [ ] 1.8 One slider that updates a uniform and redraws
 - [ ] 1.9 Save the result as PNG
 - [ ] 1.10 Hold a button to see the original
