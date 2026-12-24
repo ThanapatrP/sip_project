@@ -54,7 +54,7 @@ One codebase: a web app, wrapped as a desktop app.
 ### 1. Presets: Effect block pipeline *(decided 2026-12-21, block model 2026-12-23)*
 - A preset is an ordered list of **Effect blocks**. Each block takes the previous block's output as its input image and produces a new image for the next block, until the last block (a pipeline, not blended layers). See *Pipeline architecture* below.
 - Block types:
-  - **Built-in blocks** (`"type": "builtin"`): effects shipped with the app. Can run several GPU passes and an optional `analyze` step (e.g. *Palette snap* runs k-means on its input, then a snap shader).
+  - **Built-in blocks** (`"type": "builtin"`): effects shipped with the app. Can run several steps (GPU passes, or CPU steps where a shader can't do the job) and an optional `analyze` step (e.g. *Palette snap* runs k-means on its input, then a snap shader).
   - **Custom shader block** (`"type": "custom"`): the user writes or imports a shader in the SIP shading language (see 3). One fragment pass.
 - **Formats** *(decided 2026-12-21)*:
   - **In the app and in share links:** plain JSON (compact, `JSON.parse`/`JSON.stringify`).
@@ -170,17 +170,29 @@ interface Frame {
 interface Effect<P> {
   id: string; version: number;
   params: ParamSchema<P>;                              // drives the UI
-  analyze?(input: ImageSample, params: P): unknown;    // optional whole-image step, cached
-  passes: ShaderPass[];                                // one or more GPU passes
+  analyze?(input: ImageSample, params: P): unknown | Promise<unknown>;  // optional whole-image step, cached
+  steps: Step<P>[];                                    // one or more, run in order
 }
 
+type Step<P> =
+  | { kind: "gpu"; pass: ShaderPass }
+  | { kind: "cpu"; run(input: ImageData, params: P): Promise<ImageData> };
+
 let frame = fromImage(original);
-for (const block of blocks) frame = block.run(frame);
+for (const block of blocks) frame = await block.run(frame);
 draw(frame);                                           // only the last frame reaches the screen
 ```
 - **Pixels and metadata travel separately.** Pixels are a GPU texture; `meta` is a CPU-side object. A shader can only output pixels, so anything about pixel content (palette, histogram) comes from an `analyze` step: render a small copy (~128 px), `readPixels` it, compute in JS.
 - **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image → `ORIGINAL`, palette → `PALETTE*`.
-- A Custom shader block is an Effect with one pass and no `analyze`.
+- A Custom shader block is an Effect with one GPU step and no `analyze`.
+
+### CPU steps *(decided 2026-12-24)*
+- For work where pixels depend on each other's results or on whole regions (e.g. pixel sorting, connected regions, low-poly triangulation). If a shader can do it, use a GPU step.
+- **Built-in blocks only.** Custom blocks stay GLSL, so a shared preset can never run JavaScript.
+- From outside, the block looks like any other: Frame in, Frame out. Inside, the engine does readback → `run` → upload.
+- Cost: a readback and an upload each time (≈ 16 MB each way at 2048 × 2048), plus the CPU work. Heavy steps run in a Worker; if still too slow for live sliders, run on slider release.
+- `block.run()` is async, so a newer edit can start while an older run is unfinished. Each run gets a number; results from outdated runs are discarded.
+- **Build the CPU path with the first effect that needs it.** Until then only the type and async `run()` exist.
 
 ### Metadata rules
 - **Default: compute on request.** A block that needs a palette (built-in Palette snap, or a Custom shader with `uses palette;`) gets one computed from **its own input**, cached per frame. Always accurate; costs one readback per block that needs it.
@@ -197,7 +209,7 @@ draw(frame);                                           // only the last frame re
 
 ## Core algorithms
 - Color quantization: k-means, median cut
-- Dithering: ordered (Bayer), error diffusion (Floyd–Steinberg)
+- Dithering: ordered (Bayer 2×2 / 4×4 / 8×8). No error diffusion (Floyd–Steinberg)
 - Halftone: grid sampling, rotated screens, dot shapes
 - Edge detection: Sobel, Canny
 - GPU versions of the above as fragment shaders
@@ -238,4 +250,6 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-24 — Stack: React + TS + Vite, Tailwind, Zustand, dnd-kit, CodeMirror 6, raw WebGL2, Web Workers, Vitest — one codebase for web and desktop.
 - 2026-12-24 — Desktop via Tauri 2 — much smaller than Electron; accept testing on WebKit (macOS) and Chromium (Windows).
 - 2026-12-24 — Ship unsigned: `.dmg` (ad-hoc signed) and `.exe` — keep it free; users get one-time OS warnings, documented in the README.
+- 2026-12-24 — Bayer for dithering; dropped Floyd–Steinberg — Bayer looks good and runs in one GPU pass; Floyd–Steinberg is sequential, so it would need a slow CPU step.
+- 2026-12-24 — `Effect.passes` becomes `steps` (GPU or CPU), and `block.run()` is async — some effects can't be done in a shader; built-in blocks only.
 - 2026-12-21 — Dropped SVG / print-ready vector export — out of scope; output is raster only.
