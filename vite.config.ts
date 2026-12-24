@@ -1,11 +1,13 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
-// https://vite.dev/config/
 export default defineConfig({
-  devtools: {
-    // Remove this `apply` property to enable devtools for build as well
-    apply: 'serve',
+  plugins: [react(), tailwindcss()],
+  clearScreen: false,                 // keep Rust/Tauri errors visible in the terminal
+  server: {
+    port: 5173,
+    strictPort: true,                 // Tauri expects exactly this port; fail instead of switching
+    watch: { ignored: ["**/src-tauri/**"] },  // don't reload the web app when Rust files change
   },
-  plugins: [react()],
-})
+});
