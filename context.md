@@ -117,7 +117,7 @@ void fragment() {
 |---|---|---|
 | `PREV` | `sampler2D` | Output of the previous block (this block's input) |
 | `ORIGINAL` | `sampler2D` | Source image |
-| `UV` | `vec2` | 0–1 texture coordinate |
+| `UV` | `vec2` | 0–1 texture coordinate; `(0,0)` = top-left, y grows downward |
 | `COLOR` | `vec4` (out) | This block's output pixel |
 | `TIME` | `float` | Seconds (GIF/video); `0.0` for still images |
 | `RESOLUTION` | `vec2` | Output size in pixels |
@@ -186,6 +186,22 @@ draw(frame);                                           // only the last frame re
 - **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image → `ORIGINAL`, palette → `PALETTE*`.
 - A Custom shader block is an Effect with one GPU step and no `analyze`.
 
+### Pixel conventions *(decided 2026-12-24)*
+- **Color: sRGB.** Frames hold sRGB-encoded values, the same values the image file stores. Textures use internal format `RGBA8`, **not** `SRGB8_ALPHA8`, which would convert to linear when sampled. Effects that need linear light or OKLab convert explicitly (`srgb_to_linear`, `srgb_to_oklab`). Accepted side effect: blurring and averaging in sRGB come out slightly darker than physically correct. That's fine for stylized output.
+- **Y points down.** `UV` `(0,0)` is the top-left corner and `y = 1` is the bottom, the same as image files, `ImageData` and CSS. How:
+  - Upload without `UNPACK_FLIP_Y_WEBGL`, so row 0 of every texture is the top row of the image.
+  - When rendering into a frame texture, framebuffer row 0 is texture row 0, so `gl_FragCoord.y` also counts from the top inside the pipeline.
+  - `readPixels` returns rows top-first, like `ImageData`, so readback, CPU steps and export need no flip.
+  - Flip **once**, in the final draw to the canvas, because the canvas's row 0 is at the bottom.
+- **Alpha: straight (not premultiplied).** Frames store the real color in `rgb` and coverage in `a`. For opaque images (most photos) this makes no difference; it only matters for transparent PNGs. How:
+  - Upload with `UNPACK_PREMULTIPLY_ALPHA_WEBGL = false` (the WebGL default).
+  - **Color effects** (posterize, palette snap, Bayer, anything that thresholds or compares colors) work directly on `rgb`, with no conversion.
+  - **Effects that mix neighboring pixels** (blur, downscale, between-pixel sampling) must premultiply each sample before mixing, then divide by the mixed alpha afterwards (guarding `a = 0`). Otherwise the hidden color of transparent pixels bleeds in and makes dark fringes. Hardware `LINEAR` filtering mixes straight values before the shader sees them, so those effects sample with `texelFetch` / `NEAREST` and do the weighting themselves.
+  - The canvas keeps the default `premultipliedAlpha: true`; the final display shader premultiplies (one line).
+  - Readback is straight, like `ImageData` and PNG, so `analyze`, CPU steps and export need no conversion.
+  - `PREV` and `ORIGINAL` in `sip_pass` return straight colors, and `COLOR` is straight.
+  - Unverified: browsers may store decoded images premultiplied internally, so asking for straight alpha could lose a little color precision in nearly transparent pixels. Test with a semi-transparent PNG in task 1.6.
+
 ### CPU steps *(decided 2026-12-24)*
 - For work where pixels depend on each other's results or on whole regions (e.g. pixel sorting, connected regions, low-poly triangulation). If a shader can do it, use a GPU step.
 - **Built-in blocks only.** Custom blocks stay GLSL, so a shared preset can never run JavaScript.
@@ -200,7 +216,7 @@ draw(frame);                                           // only the last frame re
 
 ### Caching and performance
 - Cache each block's output texture. When block N changes, re-run from N onward; blocks before it are reused.
-- Memory: a 12 MP RGBA8 frame ≈ 48 MB, so 6 cached frames ≈ 290 MB. **Cap the working resolution at 2048 px (longest side) while editing**; render full size only on export. 2048 is the minimum `MAX_TEXTURE_SIZE` WebGL2 guarantees, so the editor works on every device. Exports larger than the device's `MAX_TEXTURE_SIZE` would need tiling (not planned yet). Effects with pixel-based minimums (e.g. a 1 px dither cell) can look slightly different between preview and export; keep sizes relative to limit this.
+- Memory: a 12 MP RGBA8 frame ≈ 48 MB, so 6 cached frames ≈ 290 MB. **Cap the working resolution at 2048 px (longest side) while editing**; render full size only on export. 2048 is the minimum `MAX_TEXTURE_SIZE` WebGL2 guarantees, so the editor works on every device. Exports larger than the device's `MAX_TEXTURE_SIZE` would need tiling (not planned yet). Effects with pixel-based minimums can look slightly different between preview and export; keep sizes relative to limit this (Bayer does: its cell size is relative).
 - Ping-pong between two textures only works when sizes match. Use a small texture pool keyed by size.
 - Readbacks for `analyze` happen only when something upstream changes.
 
@@ -209,7 +225,7 @@ draw(frame);                                           // only the last frame re
 
 ## Core algorithms
 - Color quantization: k-means, median cut
-- Dithering: ordered (Bayer 2×2 / 4×4 / 8×8). No error diffusion (Floyd–Steinberg)
+- Dithering: ordered (Bayer 2×2 / 4×4 / 8×8). No error diffusion (Floyd–Steinberg). The dither cell size is relative to the image (a fraction of the shorter side, minimum 1 px at preview size), so preview and export show the same pattern; export never has true 1-pixel dithering
 - Halftone: grid sampling, rotated screens, dot shapes
 - Edge detection: Sobel, Canny
 - GPU versions of the above as fragment shaders
@@ -242,6 +258,7 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-21 — Presets are a JSON list of sequential passes (builtin + user) — simple, versionable, no parser needed.
 - 2026-12-21 — Custom shaders use GLSL + Godot-style extras (level B) — small effort; a full parser can come later.
 - 2026-12-21 — JSON inside the app and in links; JSONC with generated comments for file export; import accepts both; `note` fields instead of user comments — comments don't survive saving.
+- 2026-12-21 — Dropped SVG / print-ready vector export — out of scope; output is raster only.
 - 2026-12-23 — Effect block model: Built-in blocks + Custom shader block; each block passes a Frame (texture + size + meta) to the next — one interface for app effects and user shaders.
 - 2026-12-23 — Metadata is computed from each block's own input by default; "lock palette" is explicit — carried-forward metadata goes stale.
 - 2026-12-23 — Palette built-ins (`PALETTE`, `PALETTE_OKLAB`, `PALETTE_SIZE`, `MAX_PALETTE`) + `uses palette;` directive — palette extraction can't happen inside a fragment shader.
@@ -254,4 +271,7 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-24 — `Effect.passes` becomes `steps` (GPU or CPU), and `block.run()` is async — some effects can't be done in a shader; built-in blocks only.
 - 2026-12-24 — Platform order: web (main), then Windows, then macOS — one version to finish and ship first.
 - 2026-12-24 — Chrome only for now; Safari support postponed — less testing while building; WebGL2 is a shared standard, so fixes should be local.
-- 2026-12-21 — Dropped SVG / print-ready vector export — out of scope; output is raster only.
+- 2026-12-24 — Frames hold sRGB values in `RGBA8` textures — matches the source files; effects convert to linear/OKLab explicitly when they need it.
+- 2026-12-24 — Y points down (`UV` `(0,0)` = top-left), with one flip at the final canvas draw — matches images, `ImageData` and CSS, so upload, readback and export need no flips.
+- 2026-12-24 — Bayer dither cell size is relative to the image (min 1 px at preview size) — preview matches export and it follows the "sizes are relative" rule; cost: no true 1-pixel dithering in full-size exports.
+- 2026-12-24 — Straight (non-premultiplied) alpha in frames — color effects, `ImageData`, PNG and CPU steps all use straight alpha; only effects that mix neighboring pixels premultiply internally, and the display shader premultiplies for the canvas.

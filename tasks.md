@@ -16,11 +16,12 @@ Just usable. One image, one hardcoded shader, no blocks yet.
 - [ ] 1.2 Open an image with a file picker and drag-and-drop
 - [ ] 1.3 GL module: create a WebGL2 context, compile and link a shader, show compile errors
 - [ ] 1.4 Draw a fullscreen triangle in one solid color
-- [ ] 1.5 Upload the image as a texture (max 2048 px on the longest side) and show it unchanged
-- [ ] 1.6 Apply the Bayer shader with a hardcoded palette
-- [ ] 1.7 One slider that updates a uniform and redraws
-- [ ] 1.8 Save the result as PNG
-- [ ] 1.9 Hold a button to see the original
+- [x] 1.5 **(decide)** Pixel conventions: sRGB, Y down, straight alpha (see `context.md` → Pixel conventions)
+- [ ] 1.6 Upload the image as a texture (max 2048 px on the longest side) and show it unchanged
+- [ ] 1.7 Apply the Bayer shader with a hardcoded palette
+- [ ] 1.8 One slider that updates a uniform and redraws
+- [ ] 1.9 Save the result as PNG
+- [ ] 1.10 Hold a button to see the original
 
 Watch out: React StrictMode mounts components twice in dev, so GL setup needs a matching cleanup.
 
@@ -31,33 +32,32 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 **Done when:** I can add, remove, reorder, turn off and adjust blocks, the image updates correctly each time, and a new effect can be added without touching the engine.
 
 ### Engine
-- [ ] 2.1 **(decide)** Pixel conventions: sRGB or linear values in frames, premultiplied alpha or not, which way Y points
-- [ ] 2.2 Shared shader header with the built-in names (`PREV`, `ORIGINAL`, `UV`, `COLOR`, `RESOLUTION`, `PIXEL_SIZE`)
-- [ ] 2.3 Types: `Frame`, `Effect`, `Step`, `ParamSchema`
-- [ ] 2.4 Render into a texture through a framebuffer, then draw that texture to the screen
-- [ ] 2.5 Run a list of blocks in order with async `run()`; discard results from outdated runs
-- [ ] 2.6 Support several GPU steps inside one block
-- [ ] 2.7 Texture pool keyed by size
-- [ ] 2.8 Cache each block's output; re-run only from the changed block onward
-- [ ] 2.9 Effect registry with two tiny test effects (invert, brightness)
+- [ ] 2.1 Shared shader header with the built-in names (`PREV`, `ORIGINAL`, `UV`, `COLOR`, `RESOLUTION`, `PIXEL_SIZE`)
+- [ ] 2.2 Types: `Frame`, `Effect`, `Step`, `ParamSchema`
+- [ ] 2.3 Render into a texture through a framebuffer, then draw that texture to the screen
+- [ ] 2.4 Run a list of blocks in order with async `run()`; discard results from outdated runs
+- [ ] 2.5 Support several GPU steps inside one block
+- [ ] 2.6 Texture pool keyed by size
+- [ ] 2.7 Cache each block's output; re-run only from the changed block onward
+- [ ] 2.8 Effect registry with two tiny test effects (invert, brightness)
 
 ### Block list
-- [ ] 2.10 Zustand store for the block list and params
-- [ ] 2.11 Show the list; add and remove blocks
-- [ ] 2.12 Turn a block on and off
-- [ ] 2.13 Generate a block's controls from its `ParamSchema`
-- [ ] 2.14 Drag to reorder with dnd-kit
+- [ ] 2.9 Zustand store for the block list and params
+- [ ] 2.10 Show the list; add and remove blocks
+- [ ] 2.11 Turn a block on and off
+- [ ] 2.12 Generate a block's controls from its `ParamSchema`
+- [ ] 2.13 Drag to reorder with dnd-kit
 
 ### Presets
-- [ ] 2.15 Convert the pipeline to preset JSON and back, with tests
-- [ ] 2.16 Save and open a preset file; show a clear error if it is invalid
-- [ ] 2.17 Export the image at full size, not the 2048 px preview
+- [ ] 2.14 Convert the pipeline to preset JSON and back, with tests
+- [ ] 2.15 Save and open a preset file; show a clear error if it is invalid
+- [ ] 2.16 Export the image at full size, not the 2048 px preview; clamp to the device's `MAX_TEXTURE_SIZE` and say so when it has to shrink
 
 Not in this phase: CPU steps. Only the type exists until an effect needs one.
 
 ## Phase 3: Built-in effects
 
-Written in plain GLSL with the shared header from 2.2. No custom shader block yet.
+Written in plain GLSL with the shared header from 2.1. No custom shader block yet.
 
 **Done when:** every effect below works alone and combined with the others, and looks the same in the preview and the full-size export.
 
@@ -70,7 +70,7 @@ For each effect: write the shader, define its params, add a CPU reference with a
 - [ ] 3.5 `analyze()`: small readback plus k-means, with tests
 - [ ] 3.6 **(decide)** How a step receives the result of `analyze()`
 - [ ] 3.7 Palette snap
-- [ ] 3.8 Bayer dither using the extracted palette (2×2, 4×4, 8×8)
+- [ ] 3.8 Bayer dither using the extracted palette (2×2, 4×4, 8×8), with the cell size relative to the image
 - [ ] 3.9 Lock palette: later blocks reuse an earlier palette
 - [ ] 3.10 Make 3 to 5 starter presets that show the effects off
 
