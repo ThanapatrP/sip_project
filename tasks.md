@@ -13,7 +13,7 @@ Just usable. One image, one hardcoded shader, no blocks yet.
 **Done when:** I can open an image, see it with one effect applied, move one slider, and save a PNG.
 
 - [x] 1.1 Remove the Vite template; add an empty layout: side panel + canvas area
-- [ ] 1.2 Open an image with a file picker and drag-and-drop
+- [x] 1.2 Open an image with a file picker and drag-and-drop
 - [ ] 1.3 GL module: create a WebGL2 context, compile and link a shader, show compile errors
 - [ ] 1.4 Draw a fullscreen triangle in one solid color
 - [x] 1.5 **(decide)** Pixel conventions: sRGB, Y down, straight alpha (see `context.md` → Pixel conventions)
@@ -82,7 +82,7 @@ Optional: pixel sorting. It would be the first effect with a CPU step, so it inc
 
 - [ ] 4.1 Visual pass: spacing, type, colors, icons
 - [ ] 4.2 Starter preset picker with thumbnails
-- [ ] 4.3 Zoom and pan the canvas
+- [x] 4.3 Zoom and pan the canvas
 - [ ] 4.4 Undo and redo
 - [ ] 4.5 Empty, loading and error states
 - [ ] 4.6 Recover when the GPU context is lost
