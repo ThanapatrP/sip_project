@@ -1,0 +1,5 @@
+// The GL module's public surface. Everything else in the app imports from here.
+export { createContext, GLUnavailableError } from './context'
+export { compileShader, createProgram, ShaderError, type ShaderStage } from './shader'
+export type { ShaderDiagnostic } from './shaderLog'
+export { FULLSCREEN_VERTEX_SHADER } from './fullscreen'

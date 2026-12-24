@@ -31,6 +31,7 @@ SIP (Stylized Image Processing): a web app for stylized image effects — halfto
 ## Commands
 - Install: `npm install`
 - Web dev server: `npm run dev` (http://localhost:5173, fixed port; must match `devUrl` in `src-tauri/tauri.conf.json`)
+- Shader check page (dev only, not in builds): http://localhost:5173/?shader-check — type a fragment shader, see compile/link errors
 - Type-check + web build: `npm run build`
 - Preview the web build: `npm run preview`
 - Test: `npm test` (watch mode), `npm test -- --run` (once)
