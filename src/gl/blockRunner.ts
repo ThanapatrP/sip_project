@@ -5,7 +5,7 @@ import type { Block } from '../pipeline/block'
 import type { ChainHost } from '../pipeline/chain'
 import { MAX_WORKING_SIZE } from '../image/sourceImage'
 import type { AnyEffect } from '../pipeline/effect'
-import { type Frame, regionOf } from '../pipeline/frame'
+import { type Frame, regionOf, WHOLE_IMAGE } from '../pipeline/frame'
 import { EffectProgram } from './effectProgram'
 import { createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
 import { TargetPool } from './targetPool'
@@ -14,6 +14,26 @@ import { TargetPool } from './targetPool'
 export interface GLFrame extends Frame {
   /** null for the source image, which is uploaded instead of drawn. */
   readonly target: RenderTarget | null
+  /** What blocks reading this frame get as ORIGINAL. Always the same size as the frame. */
+  readonly original: Original
+}
+
+/**
+ * The source image after the size blocks so far, but without any other effect
+ * (context.md → Size blocks). Only size steps make a new one; all frames after
+ * that share it. So it counts its users, and is freed with the last of them.
+ */
+interface Original {
+  readonly texture: WebGLTexture
+  /** null while it is still the untouched source image, which the renderer owns. */
+  readonly target: RenderTarget | null
+  users: number
+}
+
+/** The first frame of a pipeline, from an uploaded texture. The caller keeps owning the texture. */
+export function sourceFrame(texture: WebGLTexture, width: number, height: number): GLFrame {
+  const original = { texture, target: null, users: 1 }
+  return { texture, width, height, region: WHOLE_IMAGE, meta: {}, target: null, original }
 }
 
 /** Unused textures to keep for the next run: at most 16 MB each, since the working size is at most 2048 px. */
@@ -27,7 +47,6 @@ export class BlockRunner implements ChainHost<GLFrame> {
    */
   private readonly programs = new Map<string, EffectProgram>()
   private readonly pool: TargetPool<RenderTarget>
-  private original: WebGLTexture | null = null
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl
@@ -36,11 +55,6 @@ export class BlockRunner implements ChainHost<GLFrame> {
       destroy: (target) => deleteRenderTarget(gl, target),
       maxFree: MAX_FREE_TARGETS,
     })
-  }
-
-  /** Sets the texture blocks see as ORIGINAL. The caller keeps owning it. */
-  setOriginal(texture: WebGLTexture | null) {
-    this.original = texture
   }
 
   /**
@@ -83,18 +97,32 @@ export class BlockRunner implements ChainHost<GLFrame> {
     }
     const uniforms = step.pass.uniforms({ ...context, width, height })
 
-    const target = this.pool.acquire(width, height)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer)
-    // Wipes the pixels of its previous use. Normally the draw replaces them all,
-    // but a shader can skip pixels with `discard`.
-    gl.clear(gl.COLOR_BUFFER_BIT)
-    program.draw({ prev: input.texture, original: this.original ?? input.texture, width, height }, uniforms)
+    const draw = (prev: WebGLTexture): RenderTarget => {
+      const target = this.pool.acquire(width, height)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer)
+      // Wipes the pixels of its previous use. Normally the draw replaces them all,
+      // but a shader can skip pixels with `discard`.
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      program.draw({ prev, original: input.original.texture, width, height }, uniforms)
+      return target
+    }
+
+    const target = draw(input.texture)
+    // A size step runs a second time, on ORIGINAL. That one is as big as the
+    // input, so exactly the same thing happens to it, and the two still line up.
+    let { original } = input
+    if (size) {
+      const resized = draw(original.texture)
+      original = { texture: resized.texture, target: resized, users: 0 }
+    }
+    original.users++
     const region = size?.start ? regionOf({ ...size.start, width, height }, input, input.region) : input.region
-    return { texture: target.texture, width, height, region, meta: input.meta, target }
+    return { texture: target.texture, width, height, region, meta: input.meta, target, original }
   }
 
-  release({ target }: GLFrame) {
+  release({ target, original }: GLFrame) {
     if (target) this.pool.release(target)
+    if (--original.users === 0 && original.target) this.pool.release(original.target)
   }
 
   /** Every frame must have been released before this. */

@@ -7,7 +7,7 @@
 A web app for **easy-to-use but stylized image processing**: halftone, posterization, outlining and similar effects. The goal is distinctive, artistic output with a simple UI, not a general-purpose photo editor.
 
 ## Status
-Phases 1 and 2 done (see `tasks.md`): opens an image, runs it through a pipeline of blocks that can be edited and saved as a preset file, and saves a PNG. Only three simple effects so far. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
+Phases 1 and 2 done (see `tasks.md`): opens an image, runs it through a pipeline of blocks that can be edited and saved as a preset file, and saves a PNG. Phase 3 (the effects) is in progress. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
 
 ## Tech stack *(decided 2026-12-24)*
 One codebase: the web app is the main product. Desktop apps are wrappers around it and come later: Windows first, then macOS. No feature may depend on desktop.
@@ -164,6 +164,7 @@ interface Frame {
   texture: WebGLTexture;   // pixels, stay on the GPU
   width: number;           // size can change between blocks (crop, pixelate, downscale)
   height: number;
+  region: Region;          // which part of the opened image it shows, after crops and extends
   meta: { palette?: Palette /* later: histogram, average color, ... */ };
 }
 
@@ -181,8 +182,8 @@ type Step<P, A> =
 
 interface ShaderPass<P, A> {
   fragment: string;                                    // GLSL, compiled with the shared header
-  size?(ctx: { params: P; analysis: A; width: number; height: number }): Size;  // for steps that change the size; gets the input's
-  uniforms(ctx: { params: P; analysis: A; width: number; height: number }): Uniforms;
+  size?(ctx: { params: P; analysis: A; input: Size }): OutputSize;  // for steps that change the size; also run on ORIGINAL
+  uniforms(ctx: { params: P; analysis: A; input: Size; width: number; height: number }): Uniforms;  // width/height: the output's
 }
 
 let frame = fromImage(original);
@@ -191,7 +192,7 @@ draw(frame);                                           // only the last frame re
 ```
 - **Pixels and metadata travel separately.** Pixels are a GPU texture; `meta` is a CPU-side object. A shader can only output pixels, so anything about pixel content (palette, histogram) comes from an `analyze` step: render a small copy (~128 px), `readPixels` it, compute in JS.
 - **`analyze()` → steps:** the engine passes its result to every step of the block as `analysis`; a GPU step turns it into uniforms in `uniforms()`. Example: Palette snap's `analyze` returns the k-means colors, and its shader gets them as uniforms. `width` / `height` are there for values that depend on the image size, such as Bayer's cell size in pixels.
-- **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image → `ORIGINAL`, palette → `PALETTE*`.
+- **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image after the size blocks so far → `ORIGINAL`, palette → `PALETTE*`.
 - A Custom shader block is an Effect with one GPU step and no `analyze`.
 
 ### Size blocks *(decided 2026-12-25)*

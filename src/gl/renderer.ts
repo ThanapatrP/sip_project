@@ -21,8 +21,8 @@
 
 import type { Block } from '../pipeline/block'
 import { BlockChain } from '../pipeline/chain'
-import { type Region, type Size, WHOLE_IMAGE } from '../pipeline/frame'
-import { BlockRunner, type GLFrame } from './blockRunner'
+import type { Region, Size } from '../pipeline/frame'
+import { BlockRunner, type GLFrame, sourceFrame } from './blockRunner'
 import { createContext } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
 import { DISPLAY_FRAGMENT_SHADER } from './glsl/display'
@@ -73,8 +73,7 @@ export class Renderer {
 
     const texture = createFrameTexture(gl, width, height)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
-    this.source = { texture, width, height, region: WHOLE_IMAGE, meta: {}, target: null }
-    this.runner.setOriginal(texture)
+    this.source = sourceFrame(texture, width, height)
   }
 
   /**
@@ -183,7 +182,6 @@ export class Renderer {
   private deleteImages() {
     this.chain.reset()
     this.result = null
-    this.runner.setOriginal(null)
     if (this.source) this.gl.deleteTexture(this.source.texture)
     this.source = null
   }

@@ -8,7 +8,7 @@ SIP (Stylized Image Processing): a web app for stylized image effects — halfto
 **Read `context.md` first.** It holds the concept, assessment, roadmap, algorithms and open decisions. Don't duplicate it here.
 
 ## Current state
-- Phases 1 and 2 are done, Phase 3 (built-in effects) is next; `tasks.md` has the exact state. Working now: open an image, pan and zoom, build a pipeline of blocks (add, remove, reorder, turn off, change settings), save and open it as a preset file, hold a button to see the original, and save the result as a PNG. The only effects so far are Bayer dither (hardcoded palette), brightness and invert. `analyze()` and CPU steps exist only as types; the engine can't run them yet.
+- Phases 1 and 2 are done, Phase 3 (built-in effects) is in progress; `tasks.md` has the exact state. Working now: open an image, pan and zoom, build a pipeline of blocks (add, remove, reorder, turn off, change settings), save and open it as a preset file, hold a button to see the original, and save the result as a PNG. Effects so far: Bayer dither (hardcoded palette), brightness, invert, and the size blocks Downscale, Upscale and Crop / extend. `analyze()` and CPU steps exist only as types; the engine can't run them yet.
 - Images over 2048 px are scaled down for editing and saving. That is a decision, not a gap.
 - To add an effect: one file in `src/effects/`, plus a line in `registry.ts`. The engine and UI need no changes.
 - The full stack is decided in `context.md` → Tech stack. CodeMirror is chosen but not installed yet. Processing runs client-side.

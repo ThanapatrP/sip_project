@@ -72,7 +72,7 @@ First, so every later effect is tested with changing sizes. Rules in `context.md
 - [x] 3.11 Let a step choose its output size, and make the preview follow it; Downscale
 - [x] 3.12 Upscale
 - [x] 3.13 Crop / extend. The picture should not jump around in the preview while cropping
-- [ ] 3.14 `ORIGINAL` goes through the same size blocks as the picture
+- [x] 3.14 `ORIGINAL` goes through the same size blocks as the picture
 
 ### B. Simple effects
 One GPU step each, no engine changes.

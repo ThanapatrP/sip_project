@@ -44,7 +44,13 @@ export interface StepContext<P, A> {
 export interface ShaderPass<P, A> {
   /** The effect's GLSL: `void fragment()` and its own uniforms, no header (gl/glsl/header.ts). */
   readonly fragment: string
-  /** For steps that change the size (context.md → Size blocks). Left out: the output is as big as the input. */
+  /**
+   * For steps that change the size. Left out: the output is as big as the input.
+   *
+   * The engine runs such a step on ORIGINAL too, so that it keeps lining up with
+   * the picture (context.md → Size blocks). So a step should either change the
+   * size or change the look, not both.
+   */
   size?(ctx: SizeContext<P, A>): OutputSize
   /** The values for the uniforms declared in `fragment`. The header's built-ins are set by the engine. */
   uniforms(ctx: PassContext<P, A>): Uniforms
