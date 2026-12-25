@@ -58,7 +58,7 @@ void fragment() {
   COLOR = vec4(sum.a > 0.0 ? sum.rgb / sum.a : vec3(0.0), sum.a / (scale.x * scale.y));
 }
 `,
-        size: ({ params, width, height }) => downscaledSize({ width, height }, params.shorterSide),
+        size: ({ params, input }) => downscaledSize(input, params.shorterSide),
         uniforms: ({ params }) => ({ u_smooth: params.mode === 'smooth' }),
       },
     },

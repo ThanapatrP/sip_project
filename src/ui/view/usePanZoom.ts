@@ -1,44 +1,62 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent, RefObject } from 'react'
-import { fitView, panBy, wheelZoomFactor, zoomAt, type Size, type View } from './viewTransform'
+import { type Region, WHOLE_IMAGE } from '../../pipeline/frame'
+import { fitView, panBy, union, wheelZoomFactor, zoomAt, type Size, type View } from './viewTransform'
 
 /**
  * Pan (left-drag on the image) and zoom (mouse wheel / trackpad) for the preview.
  *
- * `content` is the image being shown. A new object means a newly opened
- * image, which is fitted to the viewport.
+ * `content` is the opened image, and all positions are measured in its pixels.
+ * A new object means a newly opened image, which is fitted to the viewport.
+ * `region` is the part of it that the result shows, after crops and extends.
  */
-export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: Size | null) {
+export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: Size | null, region: Region) {
   const [view, setView] = useState<View | null>(null)
   const [isPanning, setIsPanning] = useState(false)
 
-  // While true, the image is re-fitted whenever the viewport changes size
-  // (e.g. the window is resized). Panning or zooming turns it off; Fit turns
-  // it back on.
-  const followFit = useRef(true)
+  // What is kept fitted when the viewport or the result changes size:
+  //  - 'all': the opened image plus whatever sticks out of it. While cropping
+  //    this stays the same, so the picture doesn't move and only its edges do.
+  //    While extending it grows, so the view zooms out to show the new space.
+  //  - 'result': only what is left after a crop. That is what Fit shows.
+  //  - null: nothing. Panning or zooming means the user chose their own view.
+  const following = useRef<'all' | 'result' | null>('all')
 
-  const fit = useCallback(() => {
+  const refit = useCallback(() => {
     const el = viewportRef.current
-    if (!el || !content) return
-    followFit.current = true
-    setView(fitView(content, { width: el.clientWidth, height: el.clientHeight }))
-  }, [viewportRef, content])
+    if (!el || !content || !following.current) return
+    const { x, y, width, height } = following.current === 'all' ? union(region, WHOLE_IMAGE) : region
+    const area = {
+      x: x * content.width,
+      y: y * content.height,
+      width: width * content.width,
+      height: height * content.height,
+    }
+    setView(fitView(area, { width: el.clientWidth, height: el.clientHeight }))
+  }, [viewportRef, content, region])
 
-  // Fit each newly opened image. A layout effect runs before the browser
-  // paints, so a new image never shows for a frame at the old image's position.
+  // Fits each newly opened image, and follows crops and extends. A layout effect
+  // runs before the browser paints, so nothing shows for a frame at the old position.
+  const lastContent = useRef<Size | null>(null)
   useLayoutEffect(() => {
-    fit()
-  }, [fit])
+    const isNewImage = content !== lastContent.current
+    lastContent.current = content
+    if (isNewImage || following.current) following.current = 'all'
+    refit()
+  }, [content, refit])
+
+  const fit = () => {
+    following.current = 'result'
+    refit()
+  }
 
   useEffect(() => {
     const el = viewportRef.current
     if (!el) return
-    const observer = new ResizeObserver(() => {
-      if (followFit.current) fit()
-    })
+    const observer = new ResizeObserver(refit)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [viewportRef, fit])
+  }, [viewportRef, refit])
 
   const hasContent = content !== null
   useEffect(() => {
@@ -49,7 +67,7 @@ export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: 
       e.preventDefault()
       const rect = el.getBoundingClientRect()
       const factor = wheelZoomFactor(e)
-      followFit.current = false
+      following.current = null
       // Functional update: always zooms from the latest view, never a stale copy.
       setView((v) => v && zoomAt(v, factor, e.clientX - rect.left, e.clientY - rect.top))
     }
@@ -83,7 +101,7 @@ export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: 
       const dx = e.clientX - last.x
       const dy = e.clientY - last.y
       lastPointer.current = { x: e.clientX, y: e.clientY }
-      followFit.current = false
+      following.current = null
       setView((v) => v && panBy(v, dx, dy))
     },
     onPointerUp: endPan,

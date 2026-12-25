@@ -21,13 +21,19 @@
 
 import type { Block } from '../pipeline/block'
 import { BlockChain } from '../pipeline/chain'
-import type { Size } from '../pipeline/frame'
+import { type Region, type Size, WHOLE_IMAGE } from '../pipeline/frame'
 import { BlockRunner, type GLFrame } from './blockRunner'
 import { createContext } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
 import { DISPLAY_FRAGMENT_SHADER } from './glsl/display'
 import { createFrameTexture } from './renderTarget'
 import { createProgram } from './shader'
+
+/** What the UI needs to know about a finished render. */
+export interface RenderResult extends Size {
+  /** Which part of the opened image it shows. */
+  readonly region: Region
+}
 
 export class Renderer {
   private readonly gl: WebGL2RenderingContext
@@ -67,30 +73,30 @@ export class Renderer {
 
     const texture = createFrameTexture(gl, width, height)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
-    this.source = { texture, width, height, meta: {}, target: null }
+    this.source = { texture, width, height, region: WHOLE_IMAGE, meta: {}, target: null }
     this.runner.setOriginal(texture)
   }
 
   /**
-   * Runs `blocks` on the image, shows the result and returns its size. If
+   * Runs `blocks` on the image, shows the result and describes it. If
    * another render() starts before this one is done, this one's result is
    * dropped, and it returns null. Rejects, with a ShaderError if a shader
    * doesn't compile, and then the last good result stays on screen. Does
    * nothing before setImage().
    */
-  render(blocks: readonly Block[]): Promise<Size | null> {
+  render(blocks: readonly Block[]): Promise<RenderResult | null> {
     const rendering = this.run(blocks)
     this.rendering = rendering
     return rendering
   }
 
-  private async run(blocks: readonly Block[]): Promise<Size | null> {
+  private async run(blocks: readonly Block[]): Promise<RenderResult | null> {
     if (!this.source) return null
     const result = await this.chain.run(this.source, blocks)
     if (!result) return null // outdated: a newer render() takes over
     this.result = result
     this.show()
-    return { width: result.width, height: result.height }
+    return { width: result.width, height: result.height, region: result.region }
   }
 
   /** Switches between the pipeline's result and the image without any effects. */

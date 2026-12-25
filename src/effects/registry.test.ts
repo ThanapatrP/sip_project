@@ -51,7 +51,7 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     for (const step of effect.steps) {
       if (step.kind !== 'gpu' || !step.pass.size) continue
       for (const input of inputs) {
-        const size = step.pass.size({ params: defaultParams(effect.params), analysis: undefined, ...input })
+        const size = step.pass.size({ params: defaultParams(effect.params), analysis: undefined, input })
         for (const side of [size.width, size.height]) {
           expect(Number.isInteger(side)).toBe(true)
           expect(side).toBeGreaterThanOrEqual(1)
@@ -67,7 +67,7 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     for (const step of effect.steps) {
       if (step.kind !== 'gpu') continue
       const { fragment, uniforms } = step.pass
-      const values = uniforms({ params, analysis: undefined, width: 200, height: 100 })
+      const values = uniforms({ params, analysis: undefined, input: { width: 200, height: 100 }, width: 200, height: 100 })
       for (const name of Object.keys(values)) {
         expect(fragment).toMatch(new RegExp(`\\buniform\\s+\\w+\\s+${name}\\b`))
       }

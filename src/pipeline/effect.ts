@@ -44,18 +44,29 @@ export interface StepContext<P, A> {
 export interface ShaderPass<P, A> {
   /** The effect's GLSL: `void fragment()` and its own uniforms, no header (gl/glsl/header.ts). */
   readonly fragment: string
-  /**
-   * The output size, for steps that change it: whole pixels, at most 2048 on
-   * the longest side. `width` and `height` are the input's here. Left out: the
-   * output is as big as the input.
-   */
-  size?(ctx: PassContext<P, A>): Size
+  /** For steps that change the size (context.md → Size blocks). Left out: the output is as big as the input. */
+  size?(ctx: SizeContext<P, A>): OutputSize
   /** The values for the uniforms declared in `fragment`. The header's built-ins are set by the engine. */
   uniforms(ctx: PassContext<P, A>): Uniforms
 }
 
-/** With the output size (in size(): the input size), for turning relative sizes into pixels. */
-export interface PassContext<P, A> extends StepContext<P, A>, Size {}
+export interface SizeContext<P, A> extends StepContext<P, A> {
+  /** The size of PREV. */
+  readonly input: Size
+}
+
+/** `width` and `height` are the output's, for turning relative sizes into pixels. */
+export interface PassContext<P, A> extends SizeContext<P, A>, Size {}
+
+/** Whole pixels, at most 2048 on the longest side. */
+export interface OutputSize extends Size {
+  /**
+   * For a crop or extend: where the output's top-left pixel lies on the input,
+   * in input pixels. Pixels keep their size. Left out: the output shows
+   * exactly what the input shows, at another size.
+   */
+  readonly start?: { readonly x: number; readonly y: number }
+}
 
 /**
  * Uniform values by name. Vectors and arrays are flat lists of numbers: three

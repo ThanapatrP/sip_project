@@ -26,7 +26,7 @@ void fragment() {
   COLOR = texelFetch(PREV, ivec2(gl_FragCoord.xy * scale), 0);
 }
 `,
-        size: ({ params, width, height }) => upscaledSize({ width, height }, params.factor, params.wholeOnly),
+        size: ({ params, input }) => upscaledSize(input, params.factor, params.wholeOnly),
         uniforms: () => ({}),
       },
     },

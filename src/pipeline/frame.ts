@@ -7,6 +7,30 @@ export interface Size {
 }
 
 /**
+ * Which part of the opened image a frame shows, as fractions of that image: the
+ * whole image is { x: 0, y: 0, width: 1, height: 1 }. Crops make it smaller, and
+ * extends let it stick out. The preview uses it to keep the picture in place.
+ */
+export interface Region extends Size {
+  readonly x: number
+  readonly y: number
+}
+
+export const WHOLE_IMAGE: Region = { x: 0, y: 0, width: 1, height: 1 }
+
+/** The region after cutting `area` (in pixels) out of a frame of size `input` that showed `region`. */
+export function regionOf(area: Region, input: Size, region: Region): Region {
+  const scaleX = region.width / input.width
+  const scaleY = region.height / input.height
+  return {
+    x: region.x + area.x * scaleX,
+    y: region.y + area.y * scaleY,
+    width: area.width * scaleX,
+    height: area.height * scaleY,
+  }
+}
+
+/**
  * What blocks hand to each other: an image on the GPU, its size, and facts
  * about it. A block never changes the frame it receives; it returns a new one,
  * so earlier results can be cached (context.md → Pipeline architecture). The
@@ -15,6 +39,7 @@ export interface Size {
 export interface Frame extends Size {
   /** sRGB, straight alpha, top row first (context.md → Pixel conventions). */
   readonly texture: WebGLTexture
+  readonly region: Region
   readonly meta: FrameMeta
 }
 

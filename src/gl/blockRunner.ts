@@ -5,7 +5,7 @@ import type { Block } from '../pipeline/block'
 import type { ChainHost } from '../pipeline/chain'
 import { MAX_WORKING_SIZE } from '../image/sourceImage'
 import type { AnyEffect } from '../pipeline/effect'
-import type { Frame } from '../pipeline/frame'
+import { type Frame, regionOf } from '../pipeline/frame'
 import { EffectProgram } from './effectProgram'
 import { createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
 import { TargetPool } from './targetPool'
@@ -75,12 +75,13 @@ export class BlockRunner implements ChainHost<GLFrame> {
     // Everything that can fail comes before taking an output from the pool, so
     // there is never a half-finished one to give back.
     const program = this.program(step.pass.fragment)
-    const { width, height } =
-      step.pass.size?.({ params, analysis: undefined, width: input.width, height: input.height }) ?? input
+    const context = { params, analysis: undefined, input: { width: input.width, height: input.height } }
+    const size = step.pass.size?.(context)
+    const { width, height } = size ?? input
     if (!isAllowedSize(width) || !isAllowedSize(height)) {
       throw new Error(`"${effect.name}" asked for an output of ${width} × ${height} px.`)
     }
-    const uniforms = step.pass.uniforms({ params, analysis: undefined, width, height })
+    const uniforms = step.pass.uniforms({ ...context, width, height })
 
     const target = this.pool.acquire(width, height)
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer)
@@ -88,7 +89,8 @@ export class BlockRunner implements ChainHost<GLFrame> {
     // but a shader can skip pixels with `discard`.
     gl.clear(gl.COLOR_BUFFER_BIT)
     program.draw({ prev: input.texture, original: this.original ?? input.texture, width, height }, uniforms)
-    return { texture: target.texture, width, height, meta: input.meta, target }
+    const region = size?.start ? regionOf({ ...size.start, width, height }, input, input.region) : input.region
+    return { texture: target.texture, width, height, region, meta: input.meta, target }
   }
 
   release({ target }: GLFrame) {
