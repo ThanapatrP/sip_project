@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEventHandler } from 'react'
-import { PICO8 } from '../color/palettes'
-import { Renderer, ShaderError, type DitherSettings } from '../gl'
+import { DITHER } from '../dither/settings'
+import { Renderer, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
@@ -20,14 +20,6 @@ interface Props {
     onPointerCancel: PointerEventHandler<HTMLElement>
     onLostPointerCapture: PointerEventHandler<HTMLElement>
   }
-}
-
-// One hardcoded effect; only its strength can be changed (task 1.8).
-const DITHER: Omit<DitherSettings, 'strength'> = {
-  palette: PICO8,
-  matrixSize: 4,
-  // ≈ 2 working pixels per matrix cell on a 2048 × 1365 working copy.
-  cellSize: 0.0015,
 }
 
 // The WebGL canvas, placed by pan/zoom.
