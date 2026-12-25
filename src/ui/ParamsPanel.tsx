@@ -1,5 +1,6 @@
 import { BayerGrid } from '../dev/BayerGrid'
 import { bayerDither } from '../effects/bayerDither'
+import { isShown } from '../pipeline/params'
 import { usePipeline } from '../pipeline/store'
 import { PanelSection } from './PanelSection'
 import { ParamControl } from './ParamControl'
@@ -8,7 +9,8 @@ import { ParamControl } from './ParamControl'
 export function ParamsPanel() {
   const block = usePipeline((s) => s.blocks.find((b) => b.id === s.selectedId))
   const setParam = usePipeline((s) => s.setParam)
-  const params = Object.entries(block?.effect.params ?? {})
+  const isLimited = usePipeline((s) => s.selectedId !== null && s.limitedBlocks.includes(s.selectedId))
+  const params = block ? Object.entries(block.effect.params).filter(([, param]) => isShown(param, block.params)) : []
 
   return (
     <div className="flex min-h-0 flex-1 flex-col border-t border-neutral-800">
@@ -25,6 +27,10 @@ export function ParamsPanel() {
                 onChange={(value) => setParam(block.id, name, value)}
               />
             ))}
+            {/* A first version; the final design is task 4.10. */}
+            {isLimited && (
+              <p className="text-sm text-red-400">Limited: the image can't get larger than 2048 px on a side.</p>
+            )}
           </div>
         ) : (
           <p className="text-sm text-neutral-500">

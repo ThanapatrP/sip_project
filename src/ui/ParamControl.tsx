@@ -22,6 +22,7 @@ export function ParamControl({ param, value, onChange }: Props) {
           min={param.min}
           max={param.max}
           step={param.step ?? (param.type === 'int' ? 1 : 'any')}
+          unit={param.unit}
           onChange={onChange}
         />
       )

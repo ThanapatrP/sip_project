@@ -72,6 +72,8 @@ export interface OutputSize extends Size {
    * exactly what the input shows, at another size.
    */
   readonly start?: { readonly x: number; readonly y: number }
+  /** Whether the 2048 px limit made it smaller than the settings ask for. The UI tells the user. */
+  readonly isLimited?: boolean
 }
 
 /**

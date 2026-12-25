@@ -48,6 +48,8 @@ export interface Frame extends Size {
  * output pixels. Nothing is filled in unless a block publishes it on purpose.
  */
 export interface FrameMeta {
+  /** The ids of the blocks so far that were held back by the 2048 px limit. */
+  readonly limitedBlocks?: readonly string[]
   /** A locked palette, for later blocks to reuse (task 3.9). */
   readonly palette?: Palette
 }

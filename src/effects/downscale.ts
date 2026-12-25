@@ -14,7 +14,7 @@ export const downscale = defineEffect({
   name: 'Downscale',
   version: 1,
   params: {
-    shorterSide: { type: 'int', label: 'Shorter side (px)', min: 16, max: 1024, default: 180 },
+    shorterSide: { type: 'int', label: 'Shorter side', unit: 'px', min: 16, max: 1024, default: 180 },
     // smooth = the average of all pixels that become one; sharp = just the
     // middle one, which keeps hard edges and exact colors but skips detail.
     mode: { type: 'select', label: 'Mode', options: ['smooth', 'sharp'], default: 'smooth' },

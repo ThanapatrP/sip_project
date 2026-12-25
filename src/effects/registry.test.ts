@@ -41,6 +41,17 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     }
   })
 
+  it('only hides params behind values that exist', () => {
+    for (const param of Object.values(effect.params)) {
+      for (const [name, value] of Object.entries(param.showIf ?? {})) {
+        const other = effect.params[name]
+        expect(other).toBeDefined()
+        if (other.type === 'select') expect(other.options).toContain(value)
+        else expect(typeof value).toBe(typeof other.default)
+      }
+    }
+  })
+
   it.skipIf(effect.analyze)('only asks for sizes the engine allows', () => {
     const inputs = [
       { width: 1, height: 1 },

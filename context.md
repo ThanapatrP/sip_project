@@ -202,12 +202,12 @@ Blocks that change the size of the picture, or which part of the source it shows
 |---|---|---|
 | Downscale | pixels on the shorter side; smooth (average) or sharp (pick one pixel) | never enlarges |
 | Upscale | multiplier; "whole numbers only" (on by default, because other multipliers make uneven pixels) | always sharp; stops at 2048 px |
-| Crop / extend | one value per side: negative crops, positive extends; fill is transparent or a color | relative to the shorter side; stops at 2048 px |
+| Crop / extend | per side, or one value for all sides: negative crops, positive extends; in percent of the shorter side, or in pixels; fill is transparent or a color | stops at 2048 px; with one value for all sides, they all stop together |
 
 - **No frame is ever larger than 2048 px** on its longest side. A block that would go over it does as much as fits.
 - **`ORIGINAL` goes through the same size blocks, but no other effects.** Shaders look positions up as a fraction of the size (`UV`), so after a crop the untouched source would no longer line up with the picture. After a downscale it would line up, but reading it at the small size would skip most of its pixels.
 - **The saved PNG has the size the last block leaves.** The preview shows it as large as before the resize, with sharp pixels.
-- Downscale is the exception to "sizes are relative": it sets the pixel count itself. That is what makes a preset look alike on small and large images.
+- Two exceptions to "sizes are relative": Downscale sets the pixel count itself, which is what makes a preset look alike on small and large images. Crop / extend can use pixels, for exact sizes such as a 2 px border around pixel art.
 - **Sticker outline** (a border around the visible shape, for images with transparency) can add room for its border, which counts as an extend.
 
 ### Effect params *(decided 2026-12-25)*
@@ -219,6 +219,8 @@ Each param is described once, and its control, default value and TypeScript type
 | `bool` | checkbox | `true` / `false` |
 | `color` | color picker | `[r, g, b]`, sRGB 0–1 |
 | `select` | dropdown | one of its `options` (built-in effects only: `sip_pass` has no hint for it) |
+
+A number can have a unit (`%` or `px`), and any param can be hidden while it does nothing, depending on other params (`showIf`). Hidden values are still saved.
 
 Plain vector inputs come with custom shaders (Phase 5).
 

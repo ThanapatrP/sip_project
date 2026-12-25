@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { exportName } from '../image/exportName'
 import type { RenderResult } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
 import { WHOLE_IMAGE } from '../pipeline/frame'
+import { usePipeline } from '../pipeline/store'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
 import { platform } from '../platform'
 import { Button, HoldButton } from './Button'
@@ -17,7 +18,7 @@ interface Props {
 }
 
 /** Until the first render is done. */
-const NO_RESULT: RenderResult = { width: 1, height: 1, region: WHOLE_IMAGE }
+const NO_RESULT: RenderResult = { width: 1, height: 1, region: WHOLE_IMAGE, limitedBlocks: [] }
 
 function isSame(a: RenderResult, b: RenderResult): boolean {
   return (
@@ -26,7 +27,8 @@ function isSame(a: RenderResult, b: RenderResult): boolean {
     a.region.x === b.region.x &&
     a.region.y === b.region.y &&
     a.region.width === b.region.width &&
-    a.region.height === b.region.height
+    a.region.height === b.region.height &&
+    a.limitedBlocks.join() === b.limitedBlocks.join()
   )
 }
 
@@ -42,6 +44,10 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   // Keeps the old object if nothing changed, so that dragging most sliders
   // doesn't re-render this component on every step.
   const updateResult = useCallback((next: RenderResult) => setResult((old) => (isSame(old, next) ? old : next)), [])
+  // The settings panel shows these, so they go through the store.
+  const setLimitedBlocks = usePipeline((s) => s.setLimitedBlocks)
+  const { limitedBlocks } = result
+  useEffect(() => setLimitedBlocks(limitedBlocks), [limitedBlocks, setLimitedBlocks])
   const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image, result.region)
 
   const save = async () => {

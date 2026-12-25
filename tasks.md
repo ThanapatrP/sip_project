@@ -72,6 +72,7 @@ First, so every later effect is tested with changing sizes. Rules in `context.md
 - [x] 3.11 Let a step choose its output size, and make the preview follow it; Downscale
 - [x] 3.12 Upscale
 - [x] 3.13 Crop / extend. The picture should not jump around in the preview while cropping
+- [x] 3.16 Crop / extend in percent or pixels, and the same on all sides; typing exact values
 - [x] 3.14 `ORIGINAL` goes through the same size blocks as the picture
 
 ### B. Simple effects
@@ -115,7 +116,7 @@ Optional: pixel sorting. It would be the first effect with a CPU step, so it inc
 - [ ] 4.6 Recover when the GPU context is lost
 - [ ] 4.7 Keyboard use and focus states
 - [ ] 4.8 Small window sizes
-- [ ] 4.10 Tell the user when a size setting is limited by the 2048 px cap, e.g. red text under the control
+- [ ] 4.10 Design the message for a size setting that is limited by the 2048 px cap (now a red line under the settings)
 - [ ] 4.11 Crop by dragging the edges on the picture
 - [ ] 4.9 Watch one person use it without helping; fix the biggest problem
 

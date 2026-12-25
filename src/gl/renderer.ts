@@ -33,6 +33,8 @@ import { createProgram } from './shader'
 export interface RenderResult extends Size {
   /** Which part of the opened image it shows. */
   readonly region: Region
+  /** The ids of the blocks that were held back by the 2048 px limit. */
+  readonly limitedBlocks: readonly string[]
 }
 
 export class Renderer {
@@ -95,7 +97,8 @@ export class Renderer {
     if (!result) return null // outdated: a newer render() takes over
     this.result = result
     this.show()
-    return { width: result.width, height: result.height, region: result.region }
+    const { width, height, region, meta } = result
+    return { width, height, region, limitedBlocks: meta.limitedBlocks ?? [] }
   }
 
   /** Switches between the pipeline's result and the image without any effects. */

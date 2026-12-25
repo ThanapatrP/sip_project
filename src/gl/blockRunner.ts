@@ -81,7 +81,7 @@ export class BlockRunner implements ChainHost<GLFrame> {
     return frame
   }
 
-  private runStep({ effect, params }: Block, step: AnyEffect['steps'][number], input: GLFrame): GLFrame {
+  private runStep({ id, effect, params }: Block, step: AnyEffect['steps'][number], input: GLFrame): GLFrame {
     const { gl } = this
     // No effect needs this yet (context.md → CPU steps).
     if (step.kind === 'cpu') throw new Error(`"${effect.name}" has a CPU step, which the engine can't run yet.`)
@@ -117,7 +117,10 @@ export class BlockRunner implements ChainHost<GLFrame> {
     }
     original.users++
     const region = size?.start ? regionOf({ ...size.start, width, height }, input, input.region) : input.region
-    return { texture: target.texture, width, height, region, meta: input.meta, target, original }
+    const meta = size?.isLimited
+      ? { ...input.meta, limitedBlocks: [...(input.meta.limitedBlocks ?? []), id] }
+      : input.meta
+    return { texture: target.texture, width, height, region, meta, target, original }
   }
 
   release({ target, original }: GLFrame) {

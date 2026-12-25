@@ -4,10 +4,21 @@
 
 import type { RGB } from '../color/rgb'
 
-/** Shown as a slider. */
-export interface NumberParam {
-  readonly type: 'float' | 'int'
+/** What all kinds of params have. */
+interface ParamBase {
   readonly label: string
+  /**
+   * Shows the control only while other params have these values, for settings
+   * that do nothing otherwise. The value itself is kept, and saved in presets.
+   */
+  readonly showIf?: Readonly<Record<string, string | number | boolean>>
+}
+
+/** Shown as a slider. */
+export interface NumberParam extends ParamBase {
+  readonly type: 'float' | 'int'
+  /** Shown after the value. '%' also shows 0.2 as 20; the value itself stays 0.2. */
+  readonly unit?: '%' | 'px'
   readonly min: number
   readonly max: number
   /** Slider step. Left out: 1 for int, smooth for float. */
@@ -16,23 +27,20 @@ export interface NumberParam {
 }
 
 /** Shown as a checkbox. */
-export interface BoolParam {
+export interface BoolParam extends ParamBase {
   readonly type: 'bool'
-  readonly label: string
   readonly default: boolean
 }
 
 /** Shown as a color picker. */
-export interface ColorParam {
+export interface ColorParam extends ParamBase {
   readonly type: 'color'
-  readonly label: string
   readonly default: RGB
 }
 
 /** Shown as a dropdown. Built-in effects only: custom shaders have no hint for it. */
-export interface SelectParam {
+export interface SelectParam extends ParamBase {
   readonly type: 'select'
-  readonly label: string
   readonly options: readonly (string | number)[]
   /** Must be one of `options`. TypeScript doesn't check that; the registry test will (task 2.8). */
   readonly default: string | number
@@ -65,4 +73,9 @@ export type ParamValues<S extends ParamSchema> = { readonly [K in keyof S]: Para
 export function defaultParams<S extends ParamSchema>(schema: S): ParamValues<S> {
   // fromEntries forgets which key had which type, so TypeScript needs the cast.
   return Object.fromEntries(Object.entries(schema).map(([name, param]) => [name, param.default])) as ParamValues<S>
+}
+
+/** Whether a param's control has any effect right now (see `showIf`). */
+export function isShown(param: Param, params: ParamValues<ParamSchema>): boolean {
+  return Object.entries(param.showIf ?? {}).every(([name, value]) => params[name] === value)
 }
