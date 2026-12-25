@@ -94,8 +94,17 @@ export function distanceToShape(rows: RowDistances, { width, height }: Size, x: 
   return best
 }
 
+/**
+ * Pushes how much of a pixel is covered (0–1) towards 0 or 1, by making the
+ * step around 0.5 steeper. Sharpness 0 leaves it as it is, 1 gives only 0 and 1.
+ */
+export function sharpen(coverage: number, sharpness: number): number {
+  if (sharpness === 1) return coverage >= 0.5 ? 1 : 0
+  return Math.min(Math.max((coverage - 0.5) / (1 - sharpness) + 0.5, 0), 1)
+}
+
 /** The picture on top of its border. Returns RGBA from 0 to 1 for every pixel, in one list. */
-export function stickerOutline(image: Pixels, thickness: number, color: RGB): number[] {
+export function stickerOutline(image: Pixels, thickness: number, color: RGB, sharpness = 0): number[] {
   const reach = Math.ceil(thickness + 0.5)
   const rows = rowDistances(image, reach)
   const out: number[] = []
@@ -103,9 +112,10 @@ export function stickerOutline(image: Pixels, thickness: number, color: RGB): nu
     for (let x = 0; x < image.width; x++) {
       // The pixel right next to the shape is at distance 1, and is the first of
       // the border. At the outer side, the border covers only part of a pixel.
-      const border = Math.min(Math.max(thickness + 1 - distanceToShape(rows, image, x, y, reach), 0), 1)
+      const covered = Math.min(Math.max(thickness + 1 - distanceToShape(rows, image, x, y, reach), 0), 1)
+      const border = sharpen(covered, sharpness)
       const i = (y * image.width + x) * 4
-      const a = image.data[i + 3] / 255
+      const a = sharpen(image.data[i + 3] / 255, sharpness)
       // The picture lies on top, so the border shows only where the picture is see-through.
       const behind = border * (1 - a)
       const alpha = a + behind
