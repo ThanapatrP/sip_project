@@ -9,6 +9,8 @@
 // checks that what the vertex shader outputs matches what the fragment
 // shader reads.
 
+import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
+import { effectFragmentShader } from './glsl/header'
 import { parseShaderLog, type ShaderDiagnostic } from './shaderLog'
 
 export type ShaderStage = 'vertex' | 'fragment'
@@ -89,4 +91,19 @@ export function createProgram(
     throw new ShaderError('link', log)
   }
   return program
+}
+
+/**
+ * Builds the program for one effect pass from its code: just `void fragment()`
+ * and whatever it needs, no header (see glsl/header.ts).
+ */
+export function createEffectProgram(gl: WebGL2RenderingContext, code: string): WebGLProgram {
+  try {
+    return createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: effectFragmentShader(code) })
+  } catch (e) {
+    // The line numbers in the log count from the start of `code`, so the error
+    // has to carry `code` too, not the full source with the header in front.
+    if (e instanceof ShaderError && e.stage === 'fragment') throw new ShaderError('fragment', e.log, code)
+    throw e
+  }
 }
