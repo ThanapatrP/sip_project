@@ -64,10 +64,20 @@ Written in plain GLSL with the shared header from 2.1. No custom shader block ye
 
 For each effect: write the shader, define its params, add a CPU reference with a test where practical, and check it in Chrome.
 
+Size blocks first, so every later effect is tested with changing sizes (rules in `context.md` → Size blocks):
+
+- [ ] 3.11 Let a step choose its output size, and make the preview follow it; Downscale
+- [ ] 3.12 Upscale
+- [ ] 3.13 Crop / extend. The picture should not jump around in the preview while cropping
+- [ ] 3.14 `ORIGINAL` goes through the same size blocks as the picture
+
+Then the effects:
+
+- [ ] 3.15 Sticker outline: a border around the visible shape, with a "Make room" option
 - [ ] 3.1 Posterize
 - [ ] 3.2 Halftone (rotated grid, dot shapes)
-- [ ] 3.3 Outline (Sobel)
-- [ ] 3.4 Smoother outline: blur, then Sobel, then threshold (first real multi-step block)
+- [ ] 3.3 Edge lines (Sobel), from the previous result or from `ORIGINAL`
+- [ ] 3.4 Smoother edge lines: blur, then Sobel, then threshold (first real multi-step block)
 - [ ] 3.5 `analyze()`: small readback plus k-means, with tests
 - [x] 3.6 **(decide)** How a step receives the result of `analyze()`: as `analysis`, next to `params` (decided early, for 2.2)
 - [ ] 3.7 Palette snap
@@ -89,6 +99,8 @@ Optional: pixel sorting. It would be the first effect with a CPU step, so it inc
 - [ ] 4.6 Recover when the GPU context is lost
 - [ ] 4.7 Keyboard use and focus states
 - [ ] 4.8 Small window sizes
+- [ ] 4.10 Tell the user when a size setting is limited by the 2048 px cap, e.g. red text under the control
+- [ ] 4.11 Crop by dragging the edges on the picture
 - [ ] 4.9 Watch one person use it without helping; fix the biggest problem
 
 ## Phase 5: `sip_pass` and the custom shader block
