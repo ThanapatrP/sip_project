@@ -1,3 +1,4 @@
+import { useSortable } from '@dnd-kit/sortable'
 import type { Block } from '../pipeline/block'
 import { usePipeline } from '../pipeline/store'
 
@@ -13,11 +14,31 @@ export function BlockRow({ block, isSelected }: Props) {
   const removeBlock = usePipeline((s) => s.removeBlock)
   const setEnabled = usePipeline((s) => s.setEnabled)
   const { name } = block.effect
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
+    id: block.id,
+  })
 
   return (
-    <li className={`flex items-center rounded-md ${isSelected ? 'bg-neutral-800' : 'hover:bg-neutral-900'}`}>
+    <li
+      ref={setNodeRef}
+      style={{ transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined, transition }}
+      className={`flex items-center rounded-md ${isSelected ? 'bg-neutral-800' : 'bg-neutral-950 hover:bg-neutral-900'} ${isDragging ? 'relative z-10 shadow-lg shadow-black' : ''}`}
+    >
+      {/* Only the handle drags, so clicking and scrolling the list keep working.
+          touch-none: a finger on the handle moves the row instead of scrolling. */}
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={`Move ${name}`}
+        title="Drag to reorder"
+        className="shrink-0 cursor-grab touch-none self-stretch rounded-md pr-1 pl-2 text-neutral-600 hover:text-neutral-300 focus-visible:outline-2 focus-visible:outline-neutral-400"
+      >
+        ⠿
+      </button>
       {/* The label makes a bigger target than the box itself, for fingers. */}
-      <label className="flex shrink-0 items-center self-stretch pr-1 pl-3" title={block.enabled ? 'Turn off' : 'Turn on'}>
+      <label className="flex shrink-0 items-center self-stretch px-1" title={block.enabled ? 'Turn off' : 'Turn on'}>
         <input
           type="checkbox"
           aria-label={`${name} on`}

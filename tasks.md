@@ -47,7 +47,7 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 - [x] 2.10 Show the list; add and remove blocks
 - [x] 2.11 Turn a block on and off
 - [x] 2.12 Generate a block's controls from its `ParamSchema`
-- [ ] 2.13 Drag to reorder with dnd-kit
+- [x] 2.13 Drag to reorder with dnd-kit
 
 ### Presets
 - [ ] 2.14 Convert the pipeline to preset JSON and back, with tests
