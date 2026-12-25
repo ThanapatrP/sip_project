@@ -10,6 +10,7 @@ import { edgeLines } from './edgeLines'
 import { halftone } from './halftone'
 import { invert } from './invert'
 import { posterize } from './posterize'
+import { stickerOutline } from './stickerOutline'
 import { upscale } from './upscale'
 
 /** In the order the "add effect" list shows them. */
@@ -18,6 +19,7 @@ export const EFFECTS: readonly AnyEffect[] = [
   posterize,
   halftone,
   edgeLines,
+  stickerOutline,
   brightness,
   invert,
   downscale,

@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import type { RGB } from '../color/rgb'
+import { distanceToShape, rowDistances, stickerOutline } from './stickerReference'
+
+/** An image where `alpha` gives how visible each pixel is, 0–255. All of it is blue. */
+function draw(width: number, height: number, alpha: (x: number, y: number) => number) {
+  const data = Array.from({ length: width * height }, (_, i) => [0, 0, 255, alpha(i % width, Math.floor(i / width))])
+  return { width, height, data: data.flat() }
+}
+
+const WHITE: RGB = [1, 1, 1]
+
+describe('distanceToShape', () => {
+  it('gives the same distance as checking every pixel', () => {
+    // A few scattered dots: x and y through a formula that looks random but always gives the same ones.
+    const isDot = (x: number, y: number) => (x * 7919 + y * 104729) % 97 === 0
+    const image = draw(40, 30, (x, y) => (isDot(x, y) ? 255 : 0))
+    const reach = 9
+    const rows = rowDistances(image, reach)
+    for (let y = 0; y < 30; y++) {
+      for (let x = 0; x < 40; x++) {
+        let nearest = Infinity
+        for (let py = 0; py < 30; py++) {
+          for (let px = 0; px < 40; px++) if (isDot(px, py)) nearest = Math.min(nearest, Math.hypot(px - x, py - y))
+        }
+        const found = distanceToShape(rows, image, x, y, reach)
+        // Rounded to 8 bits, so only close: 0.5 becomes 128/255.
+        if (nearest <= reach) expect(found).toBeCloseTo(nearest, 2)
+        else expect(found).toBeGreaterThan(reach)
+      }
+    }
+  })
+})
+
+describe('stickerOutline', () => {
+  const alphaRow = (out: number[], width: number, y: number) =>
+    Array.from({ length: width }, (_, x) => Number(out[(y * width + x) * 4 + 3].toFixed(1)))
+
+  it('is exactly as thick as asked on straight sides', () => {
+    const square = draw(16, 16, (x, y) => (x >= 6 && x < 10 && y >= 6 && y < 10 ? 255 : 0))
+    expect(alphaRow(stickerOutline(square, 3, WHITE), 16, 8)).toEqual([0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0])
+    expect(alphaRow(stickerOutline(square, 2.5, WHITE), 16, 8).slice(0, 6)).toEqual([0, 0, 0, 0.5, 1, 1])
+  })
+
+  it('puts the picture on top, with its colors unchanged', () => {
+    const square = draw(16, 16, (x, y) => (x >= 6 && x < 10 && y >= 6 && y < 10 ? 255 : 0))
+    const out = stickerOutline(square, 3, [1, 0, 0])
+    expect(out.slice((8 * 16 + 8) * 4, (8 * 16 + 8) * 4 + 4)).toEqual([0, 0, 1, 1])
+    expect(out.slice((8 * 16 + 4) * 4, (8 * 16 + 4) * 4 + 4)).toEqual([1, 0, 0, 1])
+  })
+
+  it('has a smooth outer side along a slanted edge, without 1 px steps', () => {
+    // The shape is below a line that drops 1 px every 25 px, with the soft pixels a drawing app would make.
+    const line = (x: number) => 20.3 + x / 25
+    const slanted = draw(100, 40, (x, y) => Math.round(255 * Math.min(Math.max(y + 1 - line(x), 0), 1)))
+    const out = stickerOutline(slanted, 6, WHITE)
+    const top = Array.from({ length: 100 }, (_, x) => {
+      let filled = 0
+      for (let y = 0; y < 40; y++) filled += out[(y * 100 + x) * 4 + 3]
+      return 40 - filled // where the border begins in this column
+    })
+    for (let x = 1; x < 100; x++) expect(Math.abs(top[x] - top[x - 1])).toBeLessThan(0.15)
+    // And it is as far from the line as asked.
+    for (const x of [30, 50, 70]) expect(Math.abs(line(x) - top[x] - 6)).toBeLessThan(0.15)
+  })
+
+  it('leaves no gap behind a soft edge', () => {
+    const soft = draw(16, 1, (x) => [255, 255, 255, 255, 200, 128, 60, 10][x] ?? 0)
+    // The shape is half visible in the middle of pixel 5, so the border ends in the middle of pixel 9.
+    expect(alphaRow(stickerOutline(soft, 4, WHITE), 16, 0).slice(0, 11)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5, 0])
+  })
+
+  it('does nothing without a visible shape, or without transparency', () => {
+    expect(Math.max(...stickerOutline(draw(8, 8, () => 0), 3, WHITE))).toBe(0)
+    expect(stickerOutline(draw(2, 1, () => 255), 3, WHITE)).toEqual([0, 0, 1, 1, 0, 0, 1, 1])
+  })
+})
