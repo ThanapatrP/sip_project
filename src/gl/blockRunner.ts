@@ -7,12 +7,16 @@ import type { AnyEffect } from '../pipeline/effect'
 import type { Frame } from '../pipeline/frame'
 import { EffectProgram } from './effectProgram'
 import { createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
+import { TargetPool } from './targetPool'
 
 /** A frame, plus what is needed to draw into it and free it. */
 export interface GLFrame extends Frame {
   /** null for the source image, which is uploaded instead of drawn. */
   readonly target: RenderTarget | null
 }
+
+/** Unused textures to keep for the next run: at most 16 MB each, since the working size is at most 2048 px. */
+const MAX_FREE_TARGETS = 4
 
 export class BlockRunner implements ChainHost<GLFrame> {
   private readonly gl: WebGL2RenderingContext
@@ -21,10 +25,16 @@ export class BlockRunner implements ChainHost<GLFrame> {
    * milliseconds, so each pass is compiled once, when it is first drawn.
    */
   private readonly programs = new Map<string, EffectProgram>()
+  private readonly pool: TargetPool<RenderTarget>
   private original: WebGLTexture | null = null
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl
+    this.pool = new TargetPool({
+      create: (width, height) => createRenderTarget(gl, width, height),
+      destroy: (target) => deleteRenderTarget(gl, target),
+      maxFree: MAX_FREE_TARGETS,
+    })
   }
 
   /** Sets the texture blocks see as ORIGINAL. The caller keeps owning it. */
@@ -62,22 +72,27 @@ export class BlockRunner implements ChainHost<GLFrame> {
     // No effect needs this yet (context.md → CPU steps).
     if (step.kind === 'cpu') throw new Error(`"${effect.name}" has a CPU step, which the engine can't run yet.`)
 
-    // Everything that can fail comes before creating the output, so there is
-    // never a half-finished texture to clean up.
+    // Everything that can fail comes before taking an output from the pool, so
+    // there is never a half-finished one to give back.
     const program = this.program(step.pass.fragment)
     const uniforms = step.pass.uniforms({ params, analysis: undefined, width, height })
 
-    const target = createRenderTarget(gl, width, height)
+    const target = this.pool.acquire(width, height)
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer)
+    // Wipes the pixels of its previous use. Normally the draw replaces them all,
+    // but a shader can skip pixels with `discard`.
+    gl.clear(gl.COLOR_BUFFER_BIT)
     program.draw({ prev: input.texture, original: this.original ?? input.texture, width, height }, uniforms)
     return { texture: target.texture, width, height, meta: input.meta, target }
   }
 
   release({ target }: GLFrame) {
-    if (target) deleteRenderTarget(this.gl, target)
+    if (target) this.pool.release(target)
   }
 
+  /** Every frame must have been released before this. */
   dispose() {
+    this.pool.clear()
     for (const program of this.programs.values()) program.dispose()
     this.programs.clear()
   }
