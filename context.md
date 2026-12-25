@@ -70,7 +70,7 @@ One codebase: the web app is the main product. Desktop apps are wrappers around 
     "name": "Tinted halftone",
     "seed": 1234,
     "blocks": [
-      { "type": "builtin", "effect": "posterize", "version": 1, "note": "4 colors keeps it graphic", "params": { "colors": 4 } },
+      { "type": "builtin", "effect": "posterize", "version": 1, "note": "few levels keep it graphic", "params": { "levels": 4 } },
       { "type": "custom", "name": "tint",
         "source": "shader_type sip_pass;\nuniform vec3 tint : color = vec3(1.0, 0.5, 0.2);\nvoid fragment() { COLOR = texture(PREV, UV) * vec4(tint, 1.0); }",
         "params": { "tint": [1.0, 0.5, 0.2] } },
