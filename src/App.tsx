@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { bayerDither } from './effects/bayerDither'
 import { ACCEPTED_IMAGE_TYPES } from './image/sourceImage'
 import { useSourceImage } from './image/useSourceImage'
 import { platform } from './platform'
@@ -12,11 +13,7 @@ import { ParamsPanel } from './ui/ParamsPanel'
 function App() {
   // Dither strength (task 1.8). It lives here because the settings panel
   // changes it and the preview draws with it. Task 2.9 moves it into a store.
-  //
-  // At 0.15 pure palette colors stay clean, except PICO-8's two lightest
-  // (#FFF1E8 and #FFCCAA), which speck into each other a little. All 16 stay
-  // clean up to about 0.127.
-  const [strength, setStrength] = useState(0.15)
+  const [strength, setStrength] = useState<number>(bayerDither.params.strength.default)
   const { image, error, openFiles } = useSourceImage()
   const [isDragging, setIsDragging] = useState(false)
 

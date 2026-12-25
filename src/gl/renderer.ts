@@ -4,8 +4,7 @@
 //
 // Showing a result takes two passes:
 //  1. The effect pass draws image → output, a texture of the same size. For now
-//     that is one hardcoded effect, Bayer dithering (glsl/bayer.ts); tasks 2.8
-//     and 2.4 replace it with a list of blocks, each drawing into its own texture.
+//     that is a single effect; task 2.4 makes it a list of blocks.
 //  2. The display pass draws a texture → canvas (glsl/display.ts). Showing the
 //     original is this pass alone, on the image itself.
 //
@@ -20,78 +19,33 @@
 // neighbors), which works because the canvas is exactly the texture's size;
 // CSS does all the on-screen scaling.
 
-import { srgbToOklab } from '../color/oklab'
-import { MAX_PALETTE } from '../color/palettes'
-import type { RGB } from '../color/rgb'
-import { bayerThresholds } from '../dither/bayer'
+import type { AnyEffect } from '../pipeline/effect'
+import type { ParamSchema, ParamValues } from '../pipeline/params'
 import { createContext } from './context'
+import { EffectProgram } from './effectProgram'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
-import { BAYER_EFFECT, MAX_BAYER } from './glsl/bayer'
 import { DISPLAY_FRAGMENT_SHADER } from './glsl/display'
 import { createFrameTexture, createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
-import { createEffectProgram, createProgram } from './shader'
-
-export interface DitherSettings {
-  /** Up to MAX_PALETTE sRGB colors. */
-  palette: readonly RGB[]
-  /** Bayer matrix size: 2, 4 or 8. */
-  matrixSize: number
-  /** Nudge size in OKLab lightness (0–1). 0 = plain nearest color, no dithering. */
-  strength: number
-  /**
-   * One matrix cell, as a fraction of the image's shorter side (sizes are
-   * relative, context.md → Presets → Rules). Rounded to whole pixels, at least 1.
-   */
-  cellSize: number
-}
-
-// The dither pass's uniforms. PREV is the only built-in it uses that has to be
-// set; the engine will set the others once effects need them (task 2.8).
-const UNIFORMS = [
-  'PREV',
-  'u_palette',
-  'u_paletteOklab',
-  'u_paletteSize',
-  'u_bayer',
-  'u_bayerSize',
-  'u_strength',
-  'u_cellPx',
-] as const
-type UniformName = (typeof UNIFORMS)[number]
+import { createProgram } from './shader'
 
 export class Renderer {
   private readonly gl: WebGL2RenderingContext
-  private readonly ditherProgram: WebGLProgram
   private readonly displayProgram: WebGLProgram
-  // Where each uniform lives in the linked dither program. Looked up once: the
-  // lookup is a string search, too slow to repeat on every draw.
-  private readonly uniforms: Record<UniformName, WebGLUniformLocation | null>
+  /**
+   * Compiled effect passes, by their GLSL code. Compiling can take many
+   * milliseconds, so each pass is compiled once, when it is first drawn.
+   */
+  private readonly programs = new Map<string, EffectProgram>()
   private image: WebGLTexture | null = null
   /** The effect's result, the same size as the image. */
   private output: RenderTarget | null = null
 
-  // Reused upload buffers: GLSL arrays have a fixed size, so these always
-  // hold the full MAX_* length, with only the first entries in use.
-  private readonly paletteData = new Float32Array(MAX_PALETTE * 3)
-  private readonly paletteOklabData = new Float32Array(MAX_PALETTE * 3)
-  private readonly bayerData = new Float32Array(MAX_BAYER * MAX_BAYER)
-
   /** Throws GLUnavailableError or ShaderError if the GPU can't be set up. */
   constructor(canvas: HTMLCanvasElement) {
     const gl = (this.gl = createContext(canvas))
-    this.ditherProgram = createEffectProgram(gl, BAYER_EFFECT)
     this.displayProgram = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: DISPLAY_FRAGMENT_SHADER })
-    this.uniforms = Object.fromEntries(
-      UNIFORMS.map((name) => [name, gl.getUniformLocation(this.ditherProgram, name)]),
-    ) as Record<UniformName, WebGLUniformLocation | null>
-
-    // A sampler uniform holds a texture *unit* number, not a texture: the
-    // shader reads whatever texture is bound to that unit at draw time. We
-    // only use unit 0, so this is set once per program.
-    gl.useProgram(this.ditherProgram)
-    gl.uniform1i(this.uniforms.PREV, 0)
     gl.useProgram(this.displayProgram)
-    gl.uniform1i(gl.getUniformLocation(this.displayProgram, 'u_image'), 0)
+    gl.uniform1i(gl.getUniformLocation(this.displayProgram, 'u_image'), 0) // texture unit 0
 
     // Upload rules for our pixel conventions: no Y flip, no premultiplying.
     // ImageBitmaps ignore these two flags (their own createImageBitmap
@@ -117,10 +71,13 @@ export class Renderer {
     this.resize(width, height)
   }
 
-  /** Draws the current image, dithered, to the canvas. Does nothing before setImage(). */
-  draw(settings: DitherSettings) {
+  /**
+   * Draws the current image with `effect` applied to the canvas. Does nothing
+   * before setImage(). Throws a ShaderError if the effect doesn't compile.
+   */
+  draw(effect: AnyEffect, params: ParamValues<ParamSchema>) {
     if (!this.image || !this.output) return
-    this.runDither(this.image, this.output, settings)
+    this.runEffect(this.image, this.output, effect, params)
     this.display(this.output.texture)
   }
 
@@ -130,16 +87,26 @@ export class Renderer {
     this.display(this.image)
   }
 
-  /** The effect pass: draws `input`, dithered, into `output`. */
-  private runDither(input: WebGLTexture, output: RenderTarget, settings: DitherSettings) {
-    const gl = this.gl
-    gl.useProgram(this.ditherProgram)
-    this.setDitherUniforms(settings, output)
+  /** The effect pass: draws `input` with `effect` applied into `output`. Only its first step, until task 2.5. */
+  private runEffect(input: WebGLTexture, output: RenderTarget, effect: AnyEffect, params: ParamValues<ParamSchema>) {
+    const { gl } = this
+    const { width, height } = output
+    const [step] = effect.steps
+    // No effect needs these yet (context.md → CPU steps, and task 3.5).
+    if (step.kind !== 'gpu' || effect.analyze) throw new Error(`The engine can't run "${effect.name}" yet.`)
+    const uniforms = step.pass.uniforms({ params, analysis: undefined, width, height })
+    const program = this.program(step.pass.fragment)
     gl.bindFramebuffer(gl.FRAMEBUFFER, output.framebuffer)
-    // The viewport maps clip space (-1…1) onto the output's pixels. It isn't
-    // part of the framebuffer, so every pass sets its own.
-    gl.viewport(0, 0, output.width, output.height)
-    this.drawFullscreen(input)
+    program.draw({ prev: input, original: input, width, height }, uniforms)
+  }
+
+  private program(fragment: string): EffectProgram {
+    let program = this.programs.get(fragment)
+    if (!program) {
+      program = new EffectProgram(this.gl, fragment)
+      this.programs.set(fragment, program)
+    }
+    return program
   }
 
   /** The display pass: draws `texture` to the canvas. */
@@ -151,15 +118,8 @@ export class Renderer {
     // than the GPU allows, the browser silently makes the real buffer smaller,
     // and these report the size it actually got.
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
-    this.drawFullscreen(texture)
-  }
-
-  /** Runs the current program once for every output pixel, with `input` on texture unit 0. */
-  private drawFullscreen(input: WebGLTexture) {
-    const gl = this.gl
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, input)
-    // Three vertices, no vertex buffer: the vertex shader computes the corners from gl_VertexID.
+    gl.bindTexture(gl.TEXTURE_2D, texture)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
@@ -180,7 +140,7 @@ export class Renderer {
    * In Brave, a few hundred pixels per image come out 1 step (of 255) off. That
    * is its fingerprinting protection adding noise to canvas reads, not a bug here.
    */
-  toPng(settings: DitherSettings): Promise<Blob> {
+  toPng(effect: AnyEffect, params: ParamValues<ParamSchema>): Promise<Blob> {
     const canvas = this.gl.canvas as HTMLCanvasElement
     return new Promise((resolve, reject) => {
       // A lost context draws nothing, which would save an empty image.
@@ -188,7 +148,7 @@ export class Renderer {
         reject(new Error("Couldn't save: the GPU was reset. Reload the page and try again."))
         return
       }
-      this.draw(settings)
+      this.draw(effect, params)
       canvas.toBlob(
         (blob) => (blob ? resolve(blob) : reject(new Error("Couldn't save: the browser failed to create the PNG."))),
         'image/png',
@@ -203,7 +163,8 @@ export class Renderer {
    */
   dispose() {
     this.deleteTextures()
-    this.gl.deleteProgram(this.ditherProgram)
+    for (const program of this.programs.values()) program.dispose()
+    this.programs.clear()
     this.gl.deleteProgram(this.displayProgram)
   }
 
@@ -212,31 +173,6 @@ export class Renderer {
     if (this.output) deleteRenderTarget(this.gl, this.output)
     this.image = null
     this.output = null
-  }
-
-  private setDitherUniforms({ palette, matrixSize, strength, cellSize }: DitherSettings, output: RenderTarget) {
-    const gl = this.gl
-    const u = this.uniforms
-
-    const colors = palette.slice(0, MAX_PALETTE)
-    colors.forEach((rgb, i) => {
-      this.paletteData.set(rgb, i * 3)
-      // Converted here, once per draw (a few dozen colors), instead of in
-      // the shader, where it would run again for every pixel.
-      this.paletteOklabData.set(srgbToOklab(rgb), i * 3)
-    })
-    gl.uniform3fv(u.u_palette, this.paletteData)
-    gl.uniform3fv(u.u_paletteOklab, this.paletteOklabData)
-    gl.uniform1i(u.u_paletteSize, colors.length)
-
-    const size = Math.min(matrixSize, MAX_BAYER)
-    this.bayerData.set(bayerThresholds(size))
-    gl.uniform1fv(u.u_bayer, this.bayerData)
-    gl.uniform1i(u.u_bayerSize, size)
-
-    gl.uniform1f(u.u_strength, strength)
-    const shorterSide = Math.min(output.width, output.height)
-    gl.uniform1i(u.u_cellPx, Math.max(1, Math.round(cellSize * shorterSide)))
   }
 
   /** Sets the canvas's real pixel size: what the GPU draws into. Its size on screen is separate (CSS). */

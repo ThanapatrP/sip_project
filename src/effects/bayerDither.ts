@@ -1,13 +1,30 @@
-// The Bayer dither effect. Same steps as averageCell() and ditherPixel() in
-// src/dither/bayerReference.ts, which is the tested copy; keep the two in step.
+// The Bayer dither effect: snaps every pixel to a small palette, mixing nearby
+// palette colors in a fixed pattern where the image falls between two of them
+// (dither/bayer.ts explains the idea).
 //
-// Only the effect's own code: the built-ins (PREV, UV, COLOR, MAX_PALETTE,
-// srgb_to_oklab) come from the shared header (header.ts).
+// The shader takes the same steps as averageCell() and ditherPixel() in
+// dither/bayerReference.ts, which is the tested copy; keep the two in step.
+
+import { srgbToOklab } from '../color/oklab'
+import { PICO8 } from '../color/palettes'
+import { bayerThresholds } from '../dither/bayer'
+import { defineEffect } from '../pipeline/effect'
 
 /** Largest matrix the shader supports (8 × 8 = 64 thresholds). */
-export const MAX_BAYER = 8
+const MAX_BAYER = 8
 
-export const BAYER_EFFECT = /* glsl */ `
+// Hardcoded until task 3.8, which takes the colors from the image instead.
+const PALETTE = PICO8.flat()
+const PALETTE_OKLAB = PICO8.flatMap(srgbToOklab)
+
+/**
+ * One matrix cell, as a fraction of the image's shorter side. Small enough to
+ * always round to 1 working pixel, since the working copy is at most 2048 px.
+ * Becomes a setting in task 3.8.
+ */
+const CELL_SIZE = 0.0005
+
+const FRAGMENT = /* glsl */ `
 #define MAX_BAYER ${MAX_BAYER}
 
 // Palette: sRGB colors to output, the same colors in OKLab to compare
@@ -73,3 +90,34 @@ void fragment() {
   COLOR = vec4(u_palette[best], c.a);
 }
 `
+
+export const bayerDither = defineEffect({
+  id: 'bayer-dither',
+  name: 'Bayer dither',
+  version: 1,
+  params: {
+    // How far the nudge reaches, in OKLab lightness; 0 = plain nearest color.
+    // At 0.15 pure palette colors stay clean, except PICO-8's two lightest
+    // (#FFF1E8 and #FFCCAA), which speck into each other a little. All 16 stay
+    // clean up to about 0.127.
+    strength: { type: 'float', label: 'Strength', min: 0, max: 0.5, step: 0.01, default: 0.15 },
+    matrix: { type: 'select', label: 'Matrix size', options: [2, 4, 8], default: 4 },
+  },
+  steps: [
+    {
+      kind: 'gpu',
+      pass: {
+        fragment: FRAGMENT,
+        uniforms: ({ params, width, height }) => ({
+          u_palette: PALETTE,
+          u_paletteOklab: PALETTE_OKLAB,
+          u_paletteSize: PICO8.length,
+          u_bayer: bayerThresholds(params.matrix),
+          u_bayerSize: params.matrix,
+          u_strength: params.strength,
+          u_cellPx: Math.max(1, Math.round(CELL_SIZE * Math.min(width, height))),
+        }),
+      },
+    },
+  ],
+})

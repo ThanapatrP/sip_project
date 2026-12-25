@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import { defaultParams } from '../pipeline/params'
+import { EFFECTS, findEffect } from './registry'
+
+describe('effect registry', () => {
+  it('has no two effects with the same id', () => {
+    const ids = EFFECTS.map((e) => e.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('finds effects by id', () => {
+    for (const effect of EFFECTS) expect(findEffect(effect.id)).toBe(effect)
+    expect(findEffect('no-such-effect')).toBeUndefined()
+  })
+})
+
+// Mistakes TypeScript can't catch, checked for every effect, so a new one is
+// covered as soon as it is in the list.
+describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id, effect) => {
+  it('has an id that suits a preset file, a version and at least one step', () => {
+    expect(effect.id).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/)
+    expect(Number.isInteger(effect.version) && effect.version >= 1).toBe(true)
+    expect(effect.steps.length).toBeGreaterThan(0)
+  })
+
+  it('has defaults its own controls could produce', () => {
+    for (const param of Object.values(effect.params)) {
+      if (param.type === 'select') {
+        expect(param.options).toContain(param.default)
+      } else if (param.type === 'float' || param.type === 'int') {
+        expect(param.min).toBeLessThan(param.max)
+        expect(param.default).toBeGreaterThanOrEqual(param.min)
+        expect(param.default).toBeLessThanOrEqual(param.max)
+        if (param.type === 'int') expect(Number.isInteger(param.default)).toBe(true)
+      } else if (param.type === 'color') {
+        for (const channel of param.default) {
+          expect(channel).toBeGreaterThanOrEqual(0)
+          expect(channel).toBeLessThanOrEqual(1)
+        }
+      }
+    }
+  })
+
+  // Effects with analyze() need its result first, so they get their own tests.
+  it.skipIf(effect.analyze)('only sets uniforms that its shader declares', () => {
+    const params = defaultParams(effect.params)
+    for (const step of effect.steps) {
+      if (step.kind !== 'gpu') continue
+      const { fragment, uniforms } = step.pass
+      const values = uniforms({ params, analysis: undefined, width: 200, height: 100 })
+      for (const name of Object.keys(values)) {
+        expect(fragment).toMatch(new RegExp(`\\buniform\\s+\\w+\\s+${name}\\b`))
+      }
+    }
+  })
+})

@@ -1,5 +1,5 @@
 // CPU copy of the dither shader's per-pixel math, used only by the tests. The
-// app never calls it: src/gl/glsl/bayer.ts draws the image. Tests run without
+// app never calls it: src/effects/bayerDither.ts draws the image. Tests run without
 // a GPU, so they check this version instead. Nothing compares the two
 // automatically, so change them together.
 //

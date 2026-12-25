@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { PointerEventHandler, Ref } from 'react'
-import { DITHER } from '../dither/settings'
+import { bayerDither } from '../effects/bayerDither'
 import { Renderer, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
+import { defaultParams } from '../pipeline/params'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
 
@@ -17,7 +18,7 @@ interface Props {
   image: SourceImage
   /** null until the viewport has been measured; the image stays hidden until then. */
   view: View | null
-  /** Dither strength, see DitherSettings. */
+  /** Dither strength, see effects/bayerDither.ts. */
   strength: number
   /** Show the image without the effect. */
   showOriginal: boolean
@@ -30,6 +31,8 @@ interface Props {
     onLostPointerCapture: PointerEventHandler<HTMLElement>
   }
 }
+
+const DITHER_DEFAULTS = defaultParams(bayerDither.params)
 
 // The WebGL canvas, placed by pan/zoom.
 //
@@ -84,7 +87,7 @@ export function ImageView({ ref, image, view, strength, showOriginal, isPanning,
 
   useEffect(() => {
     if (showOriginal) rendererRef.current?.drawOriginal()
-    else rendererRef.current?.draw({ ...DITHER, strength })
+    else rendererRef.current?.draw(bayerDither, { ...DITHER_DEFAULTS, strength })
   }, [bitmap, strength, showOriginal])
 
   // The renderer stays private to this component; the Save button, which lives
@@ -94,7 +97,7 @@ export function ImageView({ ref, image, view, strength, showOriginal, isPanning,
     () => ({
       async toPng() {
         if (!rendererRef.current) throw new Error("Couldn't save: the preview isn't running.")
-        return rendererRef.current.toPng({ ...DITHER, strength })
+        return rendererRef.current.toPng(bayerDither, { ...DITHER_DEFAULTS, strength })
       },
     }),
     [strength],
