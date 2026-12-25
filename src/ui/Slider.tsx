@@ -8,7 +8,7 @@ interface Props {
   /** 'any' = no steps. */
   step: number | 'any'
   /** '%' shows 0.2 as 20. */
-  unit?: '%' | 'px'
+  unit?: '%' | 'px' | '°'
   onChange(value: number): void
 }
 

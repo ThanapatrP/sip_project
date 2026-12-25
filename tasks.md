@@ -79,7 +79,7 @@ First, so every later effect is tested with changing sizes. Rules in `context.md
 One GPU step each, no engine changes.
 
 - [x] 3.1 Posterize
-- [ ] 3.2 Halftone (rotated grid, dot shapes)
+- [x] 3.2 Halftone (rotated grid, dot shapes)
 
 ### C. Outlines
 Several steps each. Needs A: Sticker outline makes room like Extend does, and Edge lines can read `ORIGINAL`.

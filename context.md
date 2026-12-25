@@ -220,7 +220,7 @@ Each param is described once, and its control, default value and TypeScript type
 | `color` | color picker | `[r, g, b]`, sRGB 0–1 |
 | `select` | dropdown | one of its `options` (built-in effects only: `sip_pass` has no hint for it) |
 
-A number can have a unit (`%` or `px`), and any param can be hidden while it does nothing, depending on other params (`showIf`). Hidden values are still saved.
+A number can have a unit (`%`, `px` or `°`), and any param can be hidden while it does nothing, depending on other params (`showIf`). Hidden values are still saved.
 
 Plain vector inputs come with custom shaders (Phase 5).
 

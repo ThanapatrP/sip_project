@@ -18,7 +18,7 @@ interface ParamBase {
 export interface NumberParam extends ParamBase {
   readonly type: 'float' | 'int'
   /** Shown after the value. '%' also shows 0.2 as 20; the value itself stays 0.2. */
-  readonly unit?: '%' | 'px'
+  readonly unit?: '%' | 'px' | '°'
   readonly min: number
   readonly max: number
   /** Slider step. Left out: 1 for int, smooth for float. */

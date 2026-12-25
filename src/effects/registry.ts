@@ -6,6 +6,7 @@ import { bayerDither } from './bayerDither'
 import { brightness } from './brightness'
 import { cropExtend } from './cropExtend'
 import { downscale } from './downscale'
+import { halftone } from './halftone'
 import { invert } from './invert'
 import { posterize } from './posterize'
 import { upscale } from './upscale'
@@ -14,6 +15,7 @@ import { upscale } from './upscale'
 export const EFFECTS: readonly AnyEffect[] = [
   bayerDither,
   posterize,
+  halftone,
   brightness,
   invert,
   downscale,
