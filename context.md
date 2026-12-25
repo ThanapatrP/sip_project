@@ -7,7 +7,7 @@
 A web app for **easy-to-use but stylized image processing**: halftone, posterization, outlining and similar effects. The goal is distinctive, artistic output with a simple UI, not a general-purpose photo editor.
 
 ## Status
-Phase 1 done (see `tasks.md`): opens an image, shows it through one hardcoded Bayer dither shader and saves a PNG; no block pipeline yet. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
+Phases 1 and 2 done (see `tasks.md`): opens an image, runs it through a pipeline of blocks that can be edited and saved as a preset file, and saves a PNG. Only three simple effects so far. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
 
 ## Tech stack *(decided 2026-12-24)*
 One codebase: the web app is the main product. Desktop apps are wrappers around it and come later: Windows first, then macOS. No feature may depend on desktop.

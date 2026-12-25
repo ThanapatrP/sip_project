@@ -2,7 +2,7 @@
 
 A web app for stylized image effects such as halftone, posterize, outline and dithering, chained into shareable presets. You can also write your own effects in a GLSL-based shader language. Everything runs on your machine: no accounts, no uploads.
 
-**Status:** early development. You can open an image and see it with one built-in effect (Bayer dithering), and save the result as a PNG. Images larger than 2048 px are scaled down. Chaining effects and presets are not there yet.
+**Status:** early development. You can open an image, chain effects, save the chain as a preset file, and save the result as a PNG. Images larger than 2048 px are scaled down. There are only three effects so far: Bayer dithering, brightness and invert.
 
 ## Stack
 
