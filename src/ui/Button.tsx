@@ -6,12 +6,20 @@ const STYLE =
 interface ButtonProps {
   onClick(): void
   title?: string
+  /** For a button that shows and hides something: whether that is visible now. */
+  expanded?: boolean
   children: string
 }
 
-export function Button({ onClick, title, children }: ButtonProps) {
+export function Button({ onClick, title, expanded, children }: ButtonProps) {
   return (
-    <button type="button" onClick={onClick} title={title} className={`${STYLE} bg-neutral-800 hover:bg-neutral-700`}>
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-expanded={expanded}
+      className={`${STYLE} bg-neutral-800 hover:bg-neutral-700`}
+    >
       {children}
     </button>
   )

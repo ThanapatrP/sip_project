@@ -43,11 +43,11 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 - [x] 2.7 Cache each block's output; re-run only from the changed block onward
 
 ### Block list
-- [ ] 2.9 Zustand store for the block list and params
-- [ ] 2.10 Show the list; add and remove blocks
-- [ ] 2.11 Turn a block on and off
-- [ ] 2.12 Generate a block's controls from its `ParamSchema`
-- [ ] 2.13 Drag to reorder with dnd-kit
+- [x] 2.9 Zustand store for the block list and params
+- [x] 2.10 Show the list; add and remove blocks
+- [x] 2.11 Turn a block on and off
+- [x] 2.12 Generate a block's controls from its `ParamSchema`
+- [x] 2.13 Drag to reorder with dnd-kit
 
 ### Presets
 - [ ] 2.14 Convert the pipeline to preset JSON and back, with tests

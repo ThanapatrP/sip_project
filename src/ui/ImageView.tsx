@@ -2,7 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'r
 import type { PointerEventHandler, Ref } from 'react'
 import { Renderer, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
-import type { Block } from '../pipeline/block'
+import { usePipeline } from '../pipeline/store'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
 
@@ -17,7 +17,6 @@ interface Props {
   image: SourceImage
   /** null until the viewport has been measured; the image stays hidden until then. */
   view: View | null
-  blocks: readonly Block[]
   /** Show the image without the effects. */
   showOriginal: boolean
   isPanning: boolean
@@ -36,8 +35,9 @@ interface Props {
 // see sourceImage.ts), but it is laid out on the page at the image's *real*
 // size. So the view and the zoom % use one coordinate system, the original
 // image, and the browser stretches the working pixels to fill it.
-export function ImageView({ ref, image, view, blocks, showOriginal, isPanning, handlers }: Props) {
+export function ImageView({ ref, image, view, showOriginal, isPanning, handlers }: Props) {
   const { bitmap } = image
+  const blocks = usePipeline((s) => s.blocks)
   const rendererRef = useRef<Renderer | null>(null)
   const [setupError, setSetupError] = useState<unknown>(null)
   const [renderError, setRenderError] = useState<unknown>(null)

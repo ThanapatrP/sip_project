@@ -3,7 +3,8 @@ interface Props {
   value: number
   min: number
   max: number
-  step: number
+  /** 'any' = no steps. */
+  step: number | 'any'
   onChange(value: number): void
 }
 
@@ -11,7 +12,7 @@ interface Props {
 // fires continuously while dragging, not only on release.
 export function Slider({ label, value, min, max, step, onChange }: Props) {
   // As many decimals as the step has, so the number doesn't change width while dragging.
-  const decimals = String(step).split('.')[1]?.length ?? 0
+  const decimals = step === 'any' ? 2 : (String(step).split('.')[1]?.length ?? 0)
 
   return (
     <label className="block text-sm">

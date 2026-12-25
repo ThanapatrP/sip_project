@@ -1,4 +1,4 @@
-// Dev-only view of the Bayer matrix, shown under the strength slider.
+// Dev-only view of the Bayer matrix, shown under the dither block's settings.
 // Not included in production builds (see ParamsPanel.tsx).
 
 import { bayerThresholds } from '../dither/bayer'
