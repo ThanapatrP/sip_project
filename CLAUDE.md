@@ -8,7 +8,7 @@ SIP (Stylized Image Processing): a web app for stylized image effects — halfto
 **Read `context.md` first.** It holds the concept, assessment, roadmap, algorithms and open decisions. Don't duplicate it here.
 
 ## Current state
-- Scaffolded: Vite + React + TypeScript, Tailwind, Vitest, Tauri 2. No app code yet; `src/App.tsx` is still the Vite template.
+- Phase 1 in progress (`tasks.md` has the exact state): open an image, pan and zoom, and see it through one hardcoded Bayer dither shader. No block pipeline, presets or export yet.
 - The full stack is decided in `context.md` → Tech stack. Zustand, dnd-kit, CodeMirror and `jsonc-parser` are chosen but not installed yet. Processing runs client-side.
 - **Do not pick libraries outside that list on your own.** Open decisions are listed in `context.md` — ask before resolving any of them.
 - When a decision is made, record it in `context.md` (tick the box + add a line to the Decision log).

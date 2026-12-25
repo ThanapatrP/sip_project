@@ -8,12 +8,13 @@ interface Props {
   image: SourceImage | null
   error: string | null
   isDragging: boolean
+  strength: number
   onOpenClick(): void
 }
 
 // The canvas area: a slim bar with the file info and view controls, the image
 // below it (drag to pan, scroll to zoom), or an empty state asking for an image.
-export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
+export function PreviewArea({ image, error, isDragging, strength, onOpenClick }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image)
 
@@ -49,7 +50,13 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
 
       <div ref={viewportRef} className="relative min-h-0 flex-1 overflow-hidden">
         {image ? (
-          <ImageView image={image} view={view} isPanning={isPanning} handlers={imageHandlers} />
+          <ImageView
+            image={image}
+            view={view}
+            strength={strength}
+            isPanning={isPanning}
+            handlers={imageHandlers}
+          />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
             <p className="text-sm text-neutral-400">Drop an image here, or</p>

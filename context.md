@@ -7,7 +7,7 @@
 A web app for **easy-to-use but stylized image processing**: halftone, posterization, outlining and similar effects. The goal is distinctive, artistic output with a simple UI, not a general-purpose photo editor.
 
 ## Status
-Scaffolded (Vite, Tailwind, Vitest, Tauri 2); no app code yet. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
+Phase 1 in progress (see `tasks.md`): opens an image and shows it through one hardcoded Bayer dither shader; no block pipeline yet. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
 
 ## Tech stack *(decided 2026-12-24)*
 One codebase: the web app is the main product. Desktop apps are wrappers around it and come later: Windows first, then macOS. No feature may depend on desktop.

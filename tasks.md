@@ -19,7 +19,7 @@ Just usable. One image, one hardcoded shader, no blocks yet.
 - [x] 1.5 **(decide)** Pixel conventions: sRGB, Y down, straight alpha (see `context.md` → Pixel conventions)
 - [x] 1.6 Upload the image as a texture (max 2048 px on the longest side) and show it unchanged
 - [x] 1.7 Apply the Bayer shader with a hardcoded palette
-- [ ] 1.8 One slider that updates a uniform and redraws
+- [x] 1.8 One slider that updates a uniform and redraws
 - [ ] 1.9 Save the result as PNG
 - [ ] 1.10 Hold a button to see the original
 
@@ -51,7 +51,7 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 ### Presets
 - [ ] 2.14 Convert the pipeline to preset JSON and back, with tests
 - [ ] 2.15 Save and open a preset file; show a clear error if it is invalid
-- [ ] 2.16 Export the image at full size, not the 2048 px preview; clamp to the device's `MAX_TEXTURE_SIZE` and say so when it has to shrink
+- [ ] 2.16 Export the image at full size, not the 2048 px preview; clamp to the device's `MAX_TEXTURE_SIZE` and say so when it has to shrink. Fix the dither cell size here: it is rounded to whole pixels at each resolution, so a 6000 × 3375 image gets 576 cells across its short side in the preview but 675 in the export
 
 Not in this phase: CPU steps. Only the type exists until an effect needs one.
 

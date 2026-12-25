@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PointerEventHandler } from 'react'
-import { PICO8 } from '../color/palettes'
-import { Renderer, ShaderError, type DitherSettings } from '../gl'
+import { DITHER } from '../dither/settings'
+import { Renderer, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
@@ -10,6 +10,8 @@ interface Props {
   image: SourceImage
   /** null until the viewport has been measured; the image stays hidden until then. */
   view: View | null
+  /** Dither strength, see DitherSettings. */
+  strength: number
   isPanning: boolean
   handlers: {
     onPointerDown: PointerEventHandler<HTMLElement>
@@ -20,16 +22,6 @@ interface Props {
   }
 }
 
-// Task 1.7: one hardcoded effect. The 1.8 slider will drive one of these values.
-const DITHER: DitherSettings = {
-  palette: PICO8,
-  matrixSize: 4,
-  // Below PICO-8's typical lightness gaps, so pure palette colors stay clean.
-  strength: 0.15,
-  // ≈ 2 working pixels per matrix cell on a 2048 × 1365 working copy.
-  cellSize: 0.0015,
-}
-
 // The WebGL canvas, placed by pan/zoom.
 //
 // It has two sizes: its real pixels are the working copy (at most 2048 px,
@@ -37,7 +29,7 @@ const DITHER: DitherSettings = {
 // size. So the view, the zoom % and later the export all use one coordinate
 // system, the original image, and the browser stretches the working pixels
 // to fill it.
-export function ImageView({ image, view, isPanning, handlers }: Props) {
+export function ImageView({ image, view, strength, isPanning, handlers }: Props) {
   const { bitmap } = image
   const rendererRef = useRef<Renderer | null>(null)
   const [setupError, setSetupError] = useState<unknown>(null)
@@ -69,15 +61,21 @@ export function ImageView({ image, view, isPanning, handlers }: Props) {
     }
   }, [])
 
-  // Upload and draw only when the image changes. Panning and zooming
-  // re-render this component but only change CSS, so the GPU does nothing for them.
+  // Uploading and drawing are separate effects because they are needed at
+  // different times. An upload copies the whole image to the GPU (up to 16 MB),
+  // so it runs only for a new image. A draw only sends a few uniforms, so it
+  // can run on every slider step. Panning and zooming re-render this component
+  // but only change CSS, so neither effect runs for them.
+  //
   // Ref callbacks run before effects, so the renderer already exists here.
+  // Effects run in the order they are written: a new image is uploaded, then drawn.
   useEffect(() => {
-    const renderer = rendererRef.current
-    if (!renderer) return
-    renderer.setImage(bitmap)
-    renderer.draw(DITHER)
+    rendererRef.current?.setImage(bitmap)
   }, [bitmap])
+
+  useEffect(() => {
+    rendererRef.current?.draw({ ...DITHER, strength })
+  }, [bitmap, strength])
 
   // How big one working pixel is on screen, in CSS pixels. Above 1, pixels
   // are shown as sharp squares; below, the browser smooths them.

@@ -10,6 +10,13 @@ import { ParamsPanel } from './ui/ParamsPanel'
 // The side panel stacks the pipeline (block list) above the params of the
 // selected block, like Photoshop's Layers + Properties panels.
 function App() {
+  // Dither strength (task 1.8). It lives here because the settings panel
+  // changes it and the preview draws with it. Task 2.9 moves it into a store.
+  //
+  // At 0.15 pure palette colors stay clean, except PICO-8's two lightest
+  // (#FFF1E8 and #FFCCAA), which speck into each other a little. All 16 stay
+  // clean up to about 0.127.
+  const [strength, setStrength] = useState(0.15)
   const { image, error, openFiles } = useSourceImage()
   const [isDragging, setIsDragging] = useState(false)
 
@@ -28,11 +35,17 @@ function App() {
   return (
     <div className="flex h-dvh bg-neutral-900 text-neutral-200">
       <main className="w-[70%] min-w-0">
-        <PreviewArea image={image} error={error} isDragging={isDragging} onOpenClick={pickImage} />
+        <PreviewArea
+          image={image}
+          error={error}
+          isDragging={isDragging}
+          strength={strength}
+          onOpenClick={pickImage}
+        />
       </main>
       <aside className="flex w-[30%] min-w-0 flex-col border-l border-neutral-800 bg-neutral-950">
         <PipelinePanel />
-        <ParamsPanel />
+        <ParamsPanel strength={strength} onStrengthChange={setStrength} />
       </aside>
     </div>
   )
