@@ -137,6 +137,39 @@ export class Renderer {
   }
 
   /**
+   * Draws the current image and returns the result as a PNG, at the working
+   * size (task 2.16 adds full-size export).
+   *
+   * It has to draw first. After the browser has shown a frame it may clear the
+   * canvas's buffer (`preserveDrawingBuffer` is off, which is faster), so
+   * reading the canvas later could give an empty image. toBlob() copies the
+   * pixels right away and only encodes them later, so drawing and calling it
+   * without an `await` in between is enough.
+   *
+   * The canvas is premultiplied and PNG is straight alpha, so the browser
+   * divides by alpha here. Opaque pixels are exact; see-through ones can be
+   * slightly off, more so the more transparent they are.
+   *
+   * In Brave, a few hundred pixels per image come out 1 step (of 255) off. That
+   * is its fingerprinting protection adding noise to canvas reads, not a bug here.
+   */
+  toPng(settings: DitherSettings): Promise<Blob> {
+    const canvas = this.gl.canvas as HTMLCanvasElement
+    return new Promise((resolve, reject) => {
+      // A lost context draws nothing, which would save an empty image.
+      if (this.gl.isContextLost()) {
+        reject(new Error("Couldn't save: the GPU was reset. Reload the page and try again."))
+        return
+      }
+      this.draw(settings)
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("Couldn't save: the browser failed to create the PNG."))),
+        'image/png',
+      )
+    })
+  }
+
+  /**
    * Frees this renderer's GPU objects. Deliberately leaves the context alive:
    * the same canvas hands back the same context, so React's StrictMode
    * remount can build a new Renderer on it (see context.ts).

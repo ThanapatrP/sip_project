@@ -13,6 +13,19 @@ function pickFile(accept: readonly string[]): Promise<File | null> {
   })
 }
 
+async function saveFile(data: Blob, suggestedName: string): Promise<void> {
+  // The web has no plain "save this" call that works in every browser. The
+  // usual way: give the data a temporary URL and click a link that downloads it.
+  const url = URL.createObjectURL(data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = suggestedName
+  link.click()
+  // The URL keeps the data in memory until it is revoked. Wait a little, so
+  // the browser has surely started reading it.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
 function onFileDrop({ onDrop, onDragChange }: FileDropHandlers): () => void {
   // dragenter/dragleave fire again for every child element the pointer
   // crosses, so a plain "entered / left" flag flickers. Counting enters minus
@@ -59,4 +72,4 @@ function onFileDrop({ onDrop, onDragChange }: FileDropHandlers): () => void {
   }
 }
 
-export const webPlatform: Platform = { pickFile, onFileDrop }
+export const webPlatform: Platform = { pickFile, saveFile, onFileDrop }

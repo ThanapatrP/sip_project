@@ -19,6 +19,8 @@ export interface FileDropHandlers {
 export interface Platform {
   /** Shows the system file picker. Resolves to `null` if the user cancels. */
   pickFile(accept: readonly string[]): Promise<File | null>
+  /** Saves `data` as a file. The web version puts it in the browser's downloads. */
+  saveFile(data: Blob, suggestedName: string): Promise<void>
   /** Starts listening for files dropped on the window. Returns a function that stops listening. */
   onFileDrop(handlers: FileDropHandlers): () => void
 }
