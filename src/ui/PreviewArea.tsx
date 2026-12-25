@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { exportName } from '../image/exportName'
 import type { SourceImage } from '../image/sourceImage'
-import type { Block } from '../pipeline/block'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
 import { platform } from '../platform'
 import { Button, HoldButton } from './Button'
@@ -12,13 +11,12 @@ interface Props {
   image: SourceImage | null
   error: string | null
   isDragging: boolean
-  blocks: readonly Block[]
   onOpenClick(): void
 }
 
 // The canvas area: a slim bar with the file info and view controls, the image
 // below it (drag to pan, scroll to zoom), or an empty state asking for an image.
-export function PreviewArea({ image, error, isDragging, blocks, onOpenClick }: Props) {
+export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageViewRef = useRef<ImageViewHandle>(null)
   const [showOriginal, setShowOriginal] = useState(false)
@@ -84,7 +82,6 @@ export function PreviewArea({ image, error, isDragging, blocks, onOpenClick }: P
             ref={imageViewRef}
             image={image}
             view={view}
-            blocks={blocks}
             showOriginal={showOriginal}
             isPanning={isPanning}
             handlers={imageHandlers}
