@@ -7,10 +7,19 @@ import { brightness } from './brightness'
 import { cropExtend } from './cropExtend'
 import { downscale } from './downscale'
 import { invert } from './invert'
+import { posterize } from './posterize'
 import { upscale } from './upscale'
 
 /** In the order the "add effect" list shows them. */
-export const EFFECTS: readonly AnyEffect[] = [bayerDither, brightness, invert, downscale, upscale, cropExtend]
+export const EFFECTS: readonly AnyEffect[] = [
+  bayerDither,
+  posterize,
+  brightness,
+  invert,
+  downscale,
+  upscale,
+  cropExtend,
+]
 
 const byId = new Map(EFFECTS.map((effect) => [effect.id, effect]))
 

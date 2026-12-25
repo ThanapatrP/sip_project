@@ -78,7 +78,7 @@ First, so every later effect is tested with changing sizes. Rules in `context.md
 ### B. Simple effects
 One GPU step each, no engine changes.
 
-- [ ] 3.1 Posterize
+- [x] 3.1 Posterize
 - [ ] 3.2 Halftone (rotated grid, dot shapes)
 
 ### C. Outlines
