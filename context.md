@@ -202,7 +202,7 @@ Blocks that change the size of the picture, or which part of the source it shows
 |---|---|---|
 | Downscale | pixels on the shorter side; smooth (average) or sharp (pick one pixel) | never enlarges |
 | Upscale | multiplier; "whole numbers only" (on by default, because other multipliers make uneven pixels) | always sharp; stops at 2048 px |
-| Crop / extend | per side, or one value for all sides: negative crops, positive extends; in percent of the shorter side, or in pixels; fill is transparent or a color | stops at 2048 px; with one value for all sides, they all stop together |
+| Crop / extend | per side, or one value for all sides: negative crops, positive extends; in percent of the shorter side, or in pixels; new space is transparent or a color, and the color can also fill the parts that were already transparent | stops at 2048 px; with one value for all sides, they all stop together |
 
 - **No frame is ever larger than 2048 px** on its longest side. A block that would go over it does as much as fits.
 - **`ORIGINAL` goes through the same size blocks, but no other effects.** Shaders look positions up as a fraction of the size (`UV`), so after a crop the untouched source would no longer line up with the picture. After a downscale it would line up, but reading it at the small size would skip most of its pixels.

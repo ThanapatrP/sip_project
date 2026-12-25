@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultParams } from '../pipeline/params'
 import { cropExtend } from './cropExtend'
 
-const [step] = cropExtend.steps
+const [fillStep, step] = cropExtend.steps
 const defaults = defaultParams(cropExtend.params)
 
 /** The output size and position for some settings, on a 1000 × 500 image. */
@@ -28,6 +28,17 @@ describe('crop / extend settings', () => {
   it('uses one value for all sides when they are synced', () => {
     expect(sizeFor({ sync: true, all: 0.1 })).toMatchObject({ width: 1100, height: 600, start: { x: -50, y: -50 } })
     expect(sizeFor({ sync: true, unit: 'pixels', allPx: -2 })).toMatchObject({ width: 996, height: 496 })
+  })
+
+  it('fills transparent parts only when that is on and visible', () => {
+    if (fillStep.kind !== 'gpu') throw new Error('expected a gpu step')
+    const { uniforms } = fillStep.pass
+    const size = { width: 10, height: 10 }
+    const isFilling = (params: Partial<typeof defaults>) =>
+      uniforms({ params: { ...defaults, ...params }, analysis: undefined, input: size, ...size }).u_fillTransparent
+    expect(isFilling({ fill: 'color', fillTransparent: true })).toBe(true)
+    expect(isFilling({ fill: 'color' })).toBe(false)
+    expect(isFilling({ fill: 'transparent', fillTransparent: true })).toBe(false)
   })
 
   it('ignores the settings that are hidden', () => {

@@ -26,6 +26,7 @@ const PARAMS = {
   bottomPx: { ...PIXELS, label: 'Bottom', showIf: { unit: 'pixels', sync: false } },
   fill: { type: 'select', label: 'New space', options: ['transparent', 'color'], default: 'transparent' },
   color: { type: 'color', label: 'Color', default: [1, 1, 1], showIf: { fill: 'color' } },
+  fillTransparent: { type: 'bool', label: 'Fill transparent parts too', default: false, showIf: { fill: 'color' } },
 } as const satisfies ParamSchema
 
 function areaFor(input: Size, params: ParamValues<typeof PARAMS>) {
@@ -52,6 +53,28 @@ export const cropExtend = defineEffect({
   version: 1,
   params: PARAMS,
   steps: [
+    // Puts the color behind what is already transparent. A step of its own,
+    // because the next one also runs on ORIGINAL (see ShaderPass.size), which
+    // gets the new space but should keep its own transparency.
+    {
+      kind: 'gpu',
+      pass: {
+        fragment: /* glsl */ `
+uniform bool u_fillTransparent;
+uniform vec3 u_color;
+
+void fragment() {
+  vec4 c = texelFetch(PREV, ivec2(gl_FragCoord.xy), 0);
+  // A half-transparent pixel shows half its own color and half the one behind it.
+  COLOR = u_fillTransparent ? vec4(mix(u_color, c.rgb, c.a), 1.0) : c;
+}
+`,
+        uniforms: ({ params }) => ({
+          u_fillTransparent: params.fill === 'color' && params.fillTransparent,
+          u_color: params.color,
+        }),
+      },
+    },
     {
       kind: 'gpu',
       pass: {
