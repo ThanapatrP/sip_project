@@ -24,6 +24,11 @@ export interface Effect<S extends ParamSchema, A = undefined> {
    */
   analyze?(input: ImageSample, params: ParamValues<S>): A | Promise<A>
   /**
+   * The params that analyze() looks at. While these stay the same, dragging
+   * another slider reuses the last result. Left out: all of them.
+   */
+  readonly analyzeParams?: readonly (keyof S & string)[]
+  /**
    * One or more, run in order. Each gets the previous one's output as PREV.
    *
    * A step that also needs the picture itself declares `uniform sampler2D INPUT`:
