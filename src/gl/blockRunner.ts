@@ -3,6 +3,7 @@
 
 import type { Block } from '../pipeline/block'
 import type { ChainHost } from '../pipeline/chain'
+import { MAX_WORKING_SIZE } from '../image/sourceImage'
 import type { AnyEffect } from '../pipeline/effect'
 import type { Frame } from '../pipeline/frame'
 import { EffectProgram } from './effectProgram'
@@ -68,13 +69,17 @@ export class BlockRunner implements ChainHost<GLFrame> {
 
   private runStep({ effect, params }: Block, step: AnyEffect['steps'][number], input: GLFrame): GLFrame {
     const { gl } = this
-    const { width, height } = input
     // No effect needs this yet (context.md → CPU steps).
     if (step.kind === 'cpu') throw new Error(`"${effect.name}" has a CPU step, which the engine can't run yet.`)
 
     // Everything that can fail comes before taking an output from the pool, so
     // there is never a half-finished one to give back.
     const program = this.program(step.pass.fragment)
+    const { width, height } =
+      step.pass.size?.({ params, analysis: undefined, width: input.width, height: input.height }) ?? input
+    if (!isAllowedSize(width) || !isAllowedSize(height)) {
+      throw new Error(`"${effect.name}" asked for an output of ${width} × ${height} px.`)
+    }
     const uniforms = step.pass.uniforms({ params, analysis: undefined, width, height })
 
     const target = this.pool.acquire(width, height)
@@ -105,4 +110,9 @@ export class BlockRunner implements ChainHost<GLFrame> {
     }
     return program
   }
+}
+
+/** A mistake in an effect should give a clear error, not a failed texture (context.md → Size blocks). */
+function isAllowedSize(side: number): boolean {
+  return Number.isInteger(side) && side >= 1 && side <= MAX_WORKING_SIZE
 }

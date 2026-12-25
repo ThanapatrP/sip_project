@@ -1,16 +1,20 @@
 import type { Palette } from '../color/palettes'
 
+/** In pixels. */
+export interface Size {
+  readonly width: number
+  readonly height: number
+}
+
 /**
  * What blocks hand to each other: an image on the GPU, its size, and facts
  * about it. A block never changes the frame it receives; it returns a new one,
- * so earlier results can be cached (context.md → Pipeline architecture).
+ * so earlier results can be cached (context.md → Pipeline architecture). The
+ * size can differ from the previous frame's, e.g. after a downscale.
  */
-export interface Frame {
+export interface Frame extends Size {
   /** sRGB, straight alpha, top row first (context.md → Pixel conventions). */
   readonly texture: WebGLTexture
-  /** Can differ from the previous frame, e.g. after a crop. */
-  readonly width: number
-  readonly height: number
   readonly meta: FrameMeta
 }
 

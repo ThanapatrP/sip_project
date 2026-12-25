@@ -2,13 +2,14 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'r
 import type { PointerEventHandler, Ref } from 'react'
 import { Renderer, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
+import type { Size } from '../pipeline/frame'
 import { usePipeline } from '../pipeline/store'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
 
 /** What the parent can ask this component to do, through its ref. */
 export interface ImageViewHandle {
-  /** The current result as a PNG, at the working size. */
+  /** The current result as a PNG. */
   toPng(): Promise<Blob>
 }
 
@@ -19,6 +20,10 @@ interface Props {
   view: View | null
   /** Show the image without the effects. */
   showOriginal: boolean
+  /** The size of the last result, as reported through onResultSize. */
+  resultSize: Size
+  /** Called after every render, also when the size is still the same. */
+  onResultSize(size: Size): void
   isPanning: boolean
   handlers: {
     onPointerDown: PointerEventHandler<HTMLElement>
@@ -31,11 +36,12 @@ interface Props {
 
 // The WebGL canvas, placed by pan/zoom.
 //
-// It has two sizes: its real pixels are the working copy (at most 2048 px,
-// see sourceImage.ts), but it is laid out on the page at the image's *real*
-// size. So the view and the zoom % use one coordinate system, the original
-// image, and the browser stretches the working pixels to fill it.
-export function ImageView({ ref, image, view, showOriginal, isPanning, handlers }: Props) {
+// It has two sizes. Its real pixels are the pipeline's result: at most 2048 px,
+// and much less after a Downscale. But it is laid out on the page at the opened
+// image's *real* size, and the browser stretches the pixels to fill that. So
+// the view and the zoom % use one coordinate system, the opened image, and the
+// picture stays in place when its number of pixels changes.
+export function ImageView({ ref, image, view, showOriginal, resultSize, onResultSize, isPanning, handlers }: Props) {
   const { bitmap } = image
   const blocks = usePipeline((s) => s.blocks)
   const rendererRef = useRef<Renderer | null>(null)
@@ -83,8 +89,11 @@ export function ImageView({ ref, image, view, showOriginal, isPanning, handlers 
 
   useEffect(() => {
     // A failed render keeps the last good result on screen, with the error over it.
-    rendererRef.current?.render(blocks).then(() => setRenderError(null), setRenderError)
-  }, [bitmap, blocks])
+    rendererRef.current?.render(blocks).then((size) => {
+      setRenderError(null)
+      if (size) onResultSize(size)
+    }, setRenderError)
+  }, [bitmap, blocks, onResultSize])
 
   useEffect(() => {
     rendererRef.current?.setShowOriginal(showOriginal)
@@ -103,9 +112,10 @@ export function ImageView({ ref, image, view, showOriginal, isPanning, handlers 
     [],
   )
 
-  // How big one working pixel is on screen, in CSS pixels. Above 1, pixels
-  // are shown as sharp squares; below, the browser smooths them.
-  const workingPixelSize = view ? (view.scale * image.width) / bitmap.width : 0
+  // How big one pixel of the shown picture is on screen, in CSS pixels. Above
+  // 1, pixels are shown as sharp squares; below, the browser smooths them.
+  const shownWidth = showOriginal ? bitmap.width : resultSize.width
+  const shownPixelSize = view ? (view.scale * image.width) / shownWidth : 0
 
   const error = setupError ?? renderError
 
@@ -124,7 +134,7 @@ export function ImageView({ ref, image, view, showOriginal, isPanning, handlers 
           transformOrigin: '0 0',
           transform: view ? `translate(${view.x}px, ${view.y}px) scale(${view.scale})` : undefined,
           visibility: view ? 'visible' : 'hidden',
-          imageRendering: workingPixelSize > 1 ? 'pixelated' : 'auto',
+          imageRendering: shownPixelSize > 1 ? 'pixelated' : 'auto',
         }}
       />
       {error !== null && (

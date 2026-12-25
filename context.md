@@ -181,6 +181,7 @@ type Step<P, A> =
 
 interface ShaderPass<P, A> {
   fragment: string;                                    // GLSL, compiled with the shared header
+  size?(ctx: { params: P; analysis: A; width: number; height: number }): Size;  // for steps that change the size; gets the input's
   uniforms(ctx: { params: P; analysis: A; width: number; height: number }): Uniforms;
 }
 

@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { exportName } from '../image/exportName'
 import type { SourceImage } from '../image/sourceImage'
+import type { Size } from '../pipeline/frame'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
 import { platform } from '../platform'
 import { Button, HoldButton } from './Button'
@@ -22,6 +23,15 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   const [showOriginal, setShowOriginal] = useState(false)
   // Remembers which image it belongs to, so it disappears when another one is opened.
   const [saveError, setSaveError] = useState<{ image: SourceImage; message: string } | null>(null)
+  // null until the first render is done; until then the result is as big as the working copy.
+  const [lastSize, setLastSize] = useState<Size | null>(null)
+  const resultSize = lastSize ?? image?.bitmap ?? null
+  // Keeps the old object if the size is the same, so that dragging a slider
+  // doesn't re-render this component on every step.
+  const updateSize = useCallback(
+    (size: Size) => setLastSize((old) => (old?.width === size.width && old.height === size.height ? old : size)),
+    [],
+  )
   const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image)
 
   const save = async () => {
@@ -38,17 +48,17 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
 
   return (
     <div className="flex h-full flex-col">
-      {image && (
+      {image && resultSize && (
         <div className="flex items-center justify-between gap-4 border-b border-neutral-800 px-4 py-2 text-sm">
           <span className="truncate text-neutral-400">
             {image.name} · {image.width} × {image.height} px
-            {image.bitmap.width !== image.width && (
+            {(resultSize.width !== image.width || resultSize.height !== image.height) && (
               <span
                 className="text-neutral-500"
-                title="Large images are scaled down to at most 2048 px on the longest side. The saved PNG has this size too."
+                title="The size of the result, and of the saved PNG. It is at most 2048 px on the longest side."
               >
                 {' '}
-                · editing at {image.bitmap.width} × {image.bitmap.height}
+                → {resultSize.width} × {resultSize.height} px
               </span>
             )}
           </span>
@@ -69,7 +79,7 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
               Fit
             </Button>
             <Button onClick={onOpenClick}>Open image…</Button>
-            <Button onClick={save} title={`Save the result at ${image.bitmap.width} × ${image.bitmap.height} px`}>
+            <Button onClick={save} title={`Save the result at ${resultSize.width} × ${resultSize.height} px`}>
               Save PNG
             </Button>
           </div>
@@ -77,12 +87,14 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
       )}
 
       <div ref={viewportRef} className="relative min-h-0 flex-1 overflow-hidden">
-        {image ? (
+        {image && resultSize ? (
           <ImageView
             ref={imageViewRef}
             image={image}
             view={view}
             showOriginal={showOriginal}
+            resultSize={resultSize}
+            onResultSize={updateSize}
             isPanning={isPanning}
             handlers={imageHandlers}
           />

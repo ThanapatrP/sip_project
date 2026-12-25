@@ -6,6 +6,7 @@
 // In the types below, S is the effect's param schema, P the param values that
 // follow from it, and A whatever its analyze() returns.
 
+import type { Size } from './frame'
 import type { ParamSchema, ParamValues } from './params'
 
 export interface Effect<S extends ParamSchema, A = undefined> {
@@ -43,15 +44,18 @@ export interface StepContext<P, A> {
 export interface ShaderPass<P, A> {
   /** The effect's GLSL: `void fragment()` and its own uniforms, no header (gl/glsl/header.ts). */
   readonly fragment: string
+  /**
+   * The output size, for steps that change it: whole pixels, at most 2048 on
+   * the longest side. `width` and `height` are the input's here. Left out: the
+   * output is as big as the input.
+   */
+  size?(ctx: PassContext<P, A>): Size
   /** The values for the uniforms declared in `fragment`. The header's built-ins are set by the engine. */
   uniforms(ctx: PassContext<P, A>): Uniforms
 }
 
-export interface PassContext<P, A> extends StepContext<P, A> {
-  /** Output size in pixels, for turning relative sizes into pixels. */
-  readonly width: number
-  readonly height: number
-}
+/** With the output size (in size(): the input size), for turning relative sizes into pixels. */
+export interface PassContext<P, A> extends StepContext<P, A>, Size {}
 
 /**
  * Uniform values by name. Vectors and arrays are flat lists of numbers: three

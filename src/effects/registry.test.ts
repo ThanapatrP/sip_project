@@ -41,6 +41,26 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     }
   })
 
+  it.skipIf(effect.analyze)('only asks for sizes the engine allows', () => {
+    const inputs = [
+      { width: 1, height: 1 },
+      { width: 2048, height: 1 },
+      { width: 1734, height: 2048 },
+      { width: 2048, height: 2048 },
+    ]
+    for (const step of effect.steps) {
+      if (step.kind !== 'gpu' || !step.pass.size) continue
+      for (const input of inputs) {
+        const size = step.pass.size({ params: defaultParams(effect.params), analysis: undefined, ...input })
+        for (const side of [size.width, size.height]) {
+          expect(Number.isInteger(side)).toBe(true)
+          expect(side).toBeGreaterThanOrEqual(1)
+          expect(side).toBeLessThanOrEqual(2048)
+        }
+      }
+    }
+  })
+
   // Effects with analyze() need its result first, so they get their own tests.
   it.skipIf(effect.analyze)('only sets uniforms that its shader declares', () => {
     const params = defaultParams(effect.params)

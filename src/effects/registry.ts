@@ -4,10 +4,11 @@
 import type { AnyEffect } from '../pipeline/effect'
 import { bayerDither } from './bayerDither'
 import { brightness } from './brightness'
+import { downscale } from './downscale'
 import { invert } from './invert'
 
 /** In the order the "add effect" list shows them. */
-export const EFFECTS: readonly AnyEffect[] = [bayerDither, brightness, invert]
+export const EFFECTS: readonly AnyEffect[] = [bayerDither, brightness, invert, downscale]
 
 const byId = new Map(EFFECTS.map((effect) => [effect.id, effect]))
 

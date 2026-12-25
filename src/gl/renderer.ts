@@ -21,6 +21,7 @@
 
 import type { Block } from '../pipeline/block'
 import { BlockChain } from '../pipeline/chain'
+import type { Size } from '../pipeline/frame'
 import { BlockRunner, type GLFrame } from './blockRunner'
 import { createContext } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
@@ -37,7 +38,7 @@ export class Renderer {
   /** The pipeline's last finished output. Belongs to `chain`, so never freed here. */
   private result: GLFrame | null = null
   /** The newest render() call, for toPng() to wait for. */
-  private rendering: Promise<void> = Promise.resolve()
+  private rendering: Promise<unknown> = Promise.resolve()
   private showOriginal = false
 
   /** Throws GLUnavailableError or ShaderError if the GPU can't be set up. */
@@ -71,22 +72,25 @@ export class Renderer {
   }
 
   /**
-   * Runs `blocks` on the image and shows the result. If another render()
-   * starts before this one is done, this one's result is dropped. Rejects,
-   * with a ShaderError if a shader doesn't compile, and then the last good
-   * result stays on screen. Does nothing before setImage().
+   * Runs `blocks` on the image, shows the result and returns its size. If
+   * another render() starts before this one is done, this one's result is
+   * dropped, and it returns null. Rejects, with a ShaderError if a shader
+   * doesn't compile, and then the last good result stays on screen. Does
+   * nothing before setImage().
    */
-  render(blocks: readonly Block[]): Promise<void> {
-    this.rendering = this.run(blocks)
-    return this.rendering
+  render(blocks: readonly Block[]): Promise<Size | null> {
+    const rendering = this.run(blocks)
+    this.rendering = rendering
+    return rendering
   }
 
-  private async run(blocks: readonly Block[]) {
-    if (!this.source) return
+  private async run(blocks: readonly Block[]): Promise<Size | null> {
+    if (!this.source) return null
     const result = await this.chain.run(this.source, blocks)
-    if (!result) return // outdated: a newer render() takes over
+    if (!result) return null // outdated: a newer render() takes over
     this.result = result
     this.show()
+    return { width: result.width, height: result.height }
   }
 
   /** Switches between the pipeline's result and the image without any effects. */
@@ -116,8 +120,8 @@ export class Renderer {
   }
 
   /**
-   * The pipeline's result as a PNG, at the working size: exactly the pixels
-   * the preview shows (also while the original is being shown).
+   * The pipeline's result as a PNG, at the size the last block left it:
+   * exactly the pixels the preview shows (also while the original is shown).
    *
    * It has to draw first. After the browser has shown a frame it may clear the
    * canvas's buffer (`preserveDrawingBuffer` is off, which is faster), so
