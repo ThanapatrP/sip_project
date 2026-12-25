@@ -167,22 +167,29 @@ interface Frame {
   meta: { palette?: Palette /* later: histogram, average color, ... */ };
 }
 
-interface Effect<P> {
+// P = the effect's params, A = what its analyze() returns
+interface Effect<P, A = undefined> {
   id: string; version: number;
   params: ParamSchema<P>;                              // drives the UI
-  analyze?(input: ImageSample, params: P): unknown | Promise<unknown>;  // optional whole-image step, cached
-  steps: Step<P>[];                                    // one or more, run in order
+  analyze?(input: ImageSample, params: P): A | Promise<A>;  // optional whole-image step, cached
+  steps: Step<P, A>[];                                 // one or more, run in order
 }
 
-type Step<P> =
-  | { kind: "gpu"; pass: ShaderPass }
-  | { kind: "cpu"; run(input: ImageData, params: P): Promise<ImageData> };
+type Step<P, A> =
+  | { kind: "gpu"; pass: ShaderPass<P, A> }
+  | { kind: "cpu"; run(input: ImageData, ctx: { params: P; analysis: A }): Promise<ImageData> };
+
+interface ShaderPass<P, A> {
+  fragment: string;                                    // GLSL, compiled with the shared header
+  uniforms(ctx: { params: P; analysis: A; width: number; height: number }): Uniforms;
+}
 
 let frame = fromImage(original);
 for (const block of blocks) frame = await block.run(frame);
 draw(frame);                                           // only the last frame reaches the screen
 ```
 - **Pixels and metadata travel separately.** Pixels are a GPU texture; `meta` is a CPU-side object. A shader can only output pixels, so anything about pixel content (palette, histogram) comes from an `analyze` step: render a small copy (~128 px), `readPixels` it, compute in JS.
+- **`analyze()` → steps:** the engine passes its result to every step of the block as `analysis`; a GPU step turns it into uniforms in `uniforms()`. Example: Palette snap's `analyze` returns the k-means colors, and its shader gets them as uniforms. `width` / `height` are there for values that depend on the image size, such as Bayer's cell size in pixels.
 - **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image → `ORIGINAL`, palette → `PALETTE*`.
 - A Custom shader block is an Effect with one GPU step and no `analyze`.
 
@@ -248,6 +255,7 @@ draw(frame);                                           // only the last frame re
 - [x] Palette source: the block's own input by default; "lock palette" is an explicit option
 - [x] `shader_type` name: `sip_pass`
 - [ ] Built-in function library: which helpers beyond `srgb_to_linear` / `srgb_to_oklab`, and naming (e.g. `sip_` prefix)
+- [x] How a step receives the `analyze()` result: as `analysis`, next to `params` (see Pipeline architecture → Frames)
 - [x] Working-resolution cap while editing: 2048 px longest side; export at full size
 - [ ] How presets are shared: URL hash vs database (note: presets with shader source can get too long for a URL)
 
@@ -275,3 +283,4 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-24 — Y points down (`UV` `(0,0)` = top-left), with one flip at the final canvas draw — matches images, `ImageData` and CSS, so upload, readback and export need no flips.
 - 2026-12-24 — Bayer dither cell size is relative to the image (min 1 px at preview size) — preview matches export and it follows the "sizes are relative" rule; cost: no true 1-pixel dithering in full-size exports.
 - 2026-12-24 — Straight (non-premultiplied) alpha in frames — color effects, `ImageData`, PNG and CPU steps all use straight alpha; only effects that mix neighboring pixels premultiply internally, and the display shader premultiplies for the canvas.
+- 2026-12-25 — Steps receive the `analyze()` result as `analysis`, next to `params`; a GPU step sets its uniforms with a `uniforms()` function — settled with the types (task 2.2) instead of in Phase 3, so adding an effect that analyzes its input doesn't change the engine.
