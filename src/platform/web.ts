@@ -1,5 +1,10 @@
 import type { FileDropHandlers, Platform } from './index'
 
+// The input of the file picker that is open now. Only here to keep it alive: it
+// isn't on the page, so if nothing refers to it, the browser can clean it up
+// while the picker is still open, and the picked file would never arrive.
+let openInput: HTMLInputElement | null = null
+
 function pickFile(accept: readonly string[]): Promise<File | null> {
   return new Promise((resolve) => {
     // A hidden <input type="file"> that is never added to the page; click()
@@ -7,8 +12,13 @@ function pickFile(accept: readonly string[]): Promise<File | null> {
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = accept.join(',')
-    input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true })
-    input.addEventListener('cancel', () => resolve(null), { once: true })
+    const finish = (file: File | null) => {
+      if (openInput === input) openInput = null
+      resolve(file)
+    }
+    input.addEventListener('change', () => finish(input.files?.[0] ?? null), { once: true })
+    input.addEventListener('cancel', () => finish(null), { once: true })
+    openInput = input
     input.click()
   })
 }
