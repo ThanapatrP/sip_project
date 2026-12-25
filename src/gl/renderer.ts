@@ -236,7 +236,7 @@ export class Renderer {
 
     gl.uniform1f(u.u_strength, strength)
     const shorterSide = Math.min(output.width, output.height)
-    gl.uniform1f(u.u_cellPx, Math.max(1, Math.round(cellSize * shorterSide)))
+    gl.uniform1i(u.u_cellPx, Math.max(1, Math.round(cellSize * shorterSide)))
   }
 
   /** Sets the canvas's real pixel size: what the GPU draws into. Its size on screen is separate (CSS). */

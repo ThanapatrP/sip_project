@@ -244,7 +244,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 
 ## Core algorithms
 - Color quantization: k-means, median cut
-- Dithering: ordered (Bayer 2×2 / 4×4 / 8×8). No error diffusion (Floyd–Steinberg). The dither cell size is relative to the image (a fraction of the shorter side, minimum 1 px at preview size), so preview and export show the same pattern; export never has true 1-pixel dithering
+- Dithering: ordered (Bayer 2×2 / 4×4 / 8×8). No error diffusion (Floyd–Steinberg). Each dither cell gets one color, chosen from the average of its pixels, so blocks stay solid. The dither cell size is relative to the image (a fraction of the shorter side, minimum 1 px at preview size), so preview and export show the same pattern; export never has true 1-pixel dithering
 - Halftone: grid sampling, rotated screens, dot shapes
 - Edge detection: Sobel, Canny
 - GPU versions of the above as fragment shaders
@@ -297,3 +297,5 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-24 — Straight (non-premultiplied) alpha in frames — color effects, `ImageData`, PNG and CPU steps all use straight alpha; only effects that mix neighboring pixels premultiply internally, and the display shader premultiplies for the canvas.
 - 2026-12-25 — Steps receive the `analyze()` result as `analysis`, next to `params`; a GPU step sets its uniforms with a `uniforms()` function — settled with the types (task 2.2) instead of in Phase 3, so adding an effect that analyzes its input doesn't change the engine.
 - 2026-12-25 — Effect params: `float`, `int`, `bool`, `color` and `select`, described once per param — the control, default and TypeScript type come from one place, so they can't disagree.
+- 2026-12-25 — Dither each cell's average color instead of every pixel's own — noise and fine detail broke the 2 × 2 px blocks up into single stray pixels; cost: some fine detail is lost.
+- 2026-12-25 — Default dither cell is 1 px in the preview, was about 2 px — finest detail; bigger cells stay possible through the cell size setting.

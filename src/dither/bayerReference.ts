@@ -24,6 +24,35 @@ export interface DitherOptions {
   cellPx: number
 }
 
+/**
+ * The average color and alpha of the cell that pixel (x, y) is in. `data` is
+ * straight-alpha RGBA, like ImageData. Dithering this instead of the pixel's
+ * own color is what keeps every cell one solid block.
+ */
+export function averageCell(
+  { data, width, height }: { data: ArrayLike<number>; width: number; height: number },
+  x: number,
+  y: number,
+  cellPx: number,
+): { rgb: RGB; alpha: number } {
+  const startX = Math.floor(x / cellPx) * cellPx
+  const startY = Math.floor(y / cellPx) * cellPx
+  const endX = Math.min(startX + cellPx, width)
+  const endY = Math.min(startY + cellPx, height)
+  let [r, g, b, a] = [0, 0, 0, 0]
+  for (let py = startY; py < endY; py++) {
+    for (let px = startX; px < endX; px++) {
+      const i = (py * width + px) * 4
+      const alpha = data[i + 3] / 255
+      r += (data[i] / 255) * alpha
+      g += (data[i + 1] / 255) * alpha
+      b += (data[i + 2] / 255) * alpha
+      a += alpha
+    }
+  }
+  return { rgb: a > 0 ? [r / a, g / a, b / a] : [0, 0, 0], alpha: a / ((endX - startX) * (endY - startY)) }
+}
+
 /** Index of the palette color nearest to `oklab`, by squared distance in OKLab. */
 export function nearestIndex(oklab: RGB, paletteOklab: readonly RGB[]): number {
   let best = 0
@@ -39,8 +68,9 @@ export function nearestIndex(oklab: RGB, paletteOklab: readonly RGB[]): number {
 }
 
 /**
- * The palette index pixel (x, y) gets. Same steps as the shader:
- * convert to OKLab → nudge lightness → nearest palette color.
+ * The palette index pixel (x, y) gets, where `rgb` is its cell's average color.
+ * Same steps as the shader: convert to OKLab → nudge lightness → nearest
+ * palette color.
  *
  * Trade-off: the mix follows *perceived* lightness, not physical light. sRGB
  * 50% grey has OKLab lightness ~0.6, so between black and white it gets

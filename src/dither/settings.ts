@@ -8,6 +8,7 @@ import type { DitherSettings } from '../gl'
 export const DITHER: Omit<DitherSettings, 'strength'> = {
   palette: PICO8,
   matrixSize: 4,
-  // ≈ 2 working pixels per matrix cell on a 2048 × 1365 working copy.
-  cellSize: 0.0015,
+  // Always 1 working pixel per matrix cell, since the working copy is at most
+  // 2048 px. A full-size export gets bigger cells, so it looks like the preview.
+  cellSize: 0.0005,
 }

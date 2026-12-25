@@ -2,7 +2,32 @@ import { describe, expect, it } from 'vitest'
 import { srgbToOklab } from '../color/oklab'
 import type { RGB } from '../color/rgb'
 import { bayerThresholds } from './bayer'
-import { ditherPixel, type DitherOptions } from './bayerReference'
+import { averageCell, ditherPixel, type DitherOptions } from './bayerReference'
+
+describe('averageCell', () => {
+  const image = (width: number, ...pixels: number[][]) => ({ data: pixels.flat(), width, height: pixels.length / width })
+  const BLACK = [0, 0, 0, 255]
+  const WHITE = [255, 255, 255, 255]
+
+  it('gives every pixel of a cell the same average', () => {
+    const img = image(2, BLACK, WHITE, WHITE, WHITE)
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]])
+      expect(averageCell(img, x, y, 2)).toEqual({ rgb: [0.75, 0.75, 0.75], alpha: 1 })
+  })
+
+  it('averages only the pixels that exist when the image edge cuts a cell off', () => {
+    expect(averageCell(image(3, BLACK, BLACK, WHITE), 2, 0, 2)).toEqual({ rgb: [1, 1, 1], alpha: 1 })
+  })
+
+  it('ignores the hidden color of transparent pixels', () => {
+    const img = image(2, [255, 0, 0, 255], [0, 255, 0, 0])
+    expect(averageCell(img, 0, 0, 2)).toEqual({ rgb: [1, 0, 0], alpha: 0.5 })
+  })
+
+  it('handles a fully transparent cell', () => {
+    expect(averageCell(image(1, [0, 255, 0, 0]), 0, 0, 1)).toEqual({ rgb: [0, 0, 0], alpha: 0 })
+  })
+})
 
 describe('ditherPixel', () => {
   const BLACK_WHITE = ([[0, 0, 0], [1, 1, 1]] as RGB[]).map((c) => srgbToOklab(c))
