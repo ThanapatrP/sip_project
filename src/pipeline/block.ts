@@ -13,6 +13,10 @@ export interface Block {
   readonly params: ParamValues<ParamSchema>
   /** Blocks that are off stay in the list, but the image skips them. */
   readonly enabled: boolean
+  /** From a preset, shown instead of the effect's name. */
+  readonly name?: string
+  /** From a preset: a comment by its author. */
+  readonly note?: string
 }
 
 // A counter, not crypto.randomUUID(): browsers only offer that on HTTPS and
