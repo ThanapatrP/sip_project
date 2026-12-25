@@ -21,7 +21,7 @@
 
 import type { Block } from '../pipeline/block'
 import { BlockChain } from '../pipeline/chain'
-import type { Region, Size } from '../pipeline/frame'
+import type { PaletteUse, Region, Size } from '../pipeline/frame'
 import { BlockRunner, type GLFrame, sourceFrame } from './blockRunner'
 import { createContext } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
@@ -35,6 +35,8 @@ export interface RenderResult extends Size {
   readonly region: Region
   /** The ids of the blocks that were held back by the 2048 px limit. */
   readonly limitedBlocks: readonly string[]
+  /** The palettes that blocks used, by block id. */
+  readonly usedPalettes: Readonly<Record<string, PaletteUse>>
 }
 
 export class Renderer {
@@ -98,7 +100,7 @@ export class Renderer {
     this.result = result
     this.show()
     const { width, height, region, meta } = result
-    return { width, height, region, limitedBlocks: meta.limitedBlocks ?? [] }
+    return { width, height, region, limitedBlocks: meta.limitedBlocks ?? [], usedPalettes: meta.usedPalettes ?? {} }
   }
 
   /** Switches between the pipeline's result and the image without any effects. */

@@ -81,7 +81,15 @@ export class BlockRunner implements ChainHost<GLFrame> {
       // A newer run may have started while we waited, and may have freed `input`.
       if (!isCurrent()) return null
     }
-    return this.runSteps(block, input, analysis)
+    const output = this.runSteps(block, input, analysis)
+    const palette = block.effect.palette?.({ params: block.params, analysis })
+    if (!palette) return output
+    const meta = {
+      ...output.meta,
+      usedPalettes: { ...output.meta.usedPalettes, [block.id]: palette },
+      palette: palette.isLocked ? palette.colors : output.meta.palette,
+    }
+    return { ...output, meta }
   }
 
   private runSteps(block: Block, input: GLFrame, analysis: unknown): GLFrame {
@@ -164,7 +172,7 @@ export class BlockRunner implements ChainHost<GLFrame> {
     const uses = effect.analyzeParams ?? Object.keys(params)
     if (known?.effect === effect && uses.every((name) => known.params[name] === params[name])) return known.result
 
-    const result = await effect.analyze!(this.sample(input), params)
+    const result = await effect.analyze!(this.sample(input), params, input.meta)
     this.analyses.set(input, { effect, params, result })
     return result
   }

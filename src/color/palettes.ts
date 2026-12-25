@@ -9,7 +9,7 @@ export const MAX_PALETTE = 32
 /** sRGB colors, at most MAX_PALETTE. */
 export type Palette = readonly RGB[]
 
-/** The 16 colors of the PICO-8 palette. Hardcoded test palette for task 1.7. */
+/** The 16 colors of the PICO-8 palette, as a choice next to colors from the image. */
 export const PICO8: Palette = [
   '#000000', '#1D2B53', '#7E2553', '#008751',
   '#AB5236', '#5F574F', '#C2C3C7', '#FFF1E8',

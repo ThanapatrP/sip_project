@@ -3,6 +3,7 @@ import { bayerDither } from '../effects/bayerDither'
 import { isShown } from '../pipeline/params'
 import { usePipeline } from '../pipeline/store'
 import { PanelSection } from './PanelSection'
+import { PaletteRow } from './PaletteRow'
 import { ParamControl } from './ParamControl'
 
 // The settings of the block selected in the pipeline, one control per param.
@@ -10,6 +11,7 @@ export function ParamsPanel() {
   const block = usePipeline((s) => s.blocks.find((b) => b.id === s.selectedId))
   const setParam = usePipeline((s) => s.setParam)
   const isLimited = usePipeline((s) => s.selectedId !== null && s.limitedBlocks.includes(s.selectedId))
+  const palette = usePipeline((s) => (s.selectedId === null ? undefined : s.usedPalettes[s.selectedId]))
   const params = block ? Object.entries(block.effect.params).filter(([, param]) => isShown(param, block.params)) : []
 
   return (
@@ -27,6 +29,7 @@ export function ParamsPanel() {
                 onChange={(value) => setParam(block.id, name, value)}
               />
             ))}
+            {palette && <PaletteRow palette={palette} />}
             {/* A first version; the final design is task 4.10. */}
             {isLimited && (
               <p className="text-sm text-red-400">Limited: the image can't get larger than 2048 px on a side.</p>

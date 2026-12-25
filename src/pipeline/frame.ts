@@ -43,6 +43,15 @@ export interface Frame extends Size {
   readonly meta: FrameMeta
 }
 
+/** The palette a block used. */
+export interface PaletteUse {
+  readonly colors: Palette
+  /** Whether it is the locked palette of an earlier block. */
+  readonly isReused: boolean
+  /** Whether later blocks should use it too, instead of finding their own (context.md → Metadata rules). */
+  readonly isLocked: boolean
+}
+
 /**
  * Facts about the pixels that a shader can't pass along, because it can only
  * output pixels. Nothing is filled in unless a block publishes it on purpose.
@@ -50,6 +59,8 @@ export interface Frame extends Size {
 export interface FrameMeta {
   /** The ids of the blocks so far that were held back by the 2048 px limit. */
   readonly limitedBlocks?: readonly string[]
-  /** A locked palette, for later blocks to reuse (task 3.9). */
+  /** A locked palette, for later blocks to reuse instead of finding their own. */
   readonly palette?: Palette
+  /** The palettes that the blocks so far used, by block id. For the settings panel. */
+  readonly usedPalettes?: Readonly<Record<string, PaletteUse>>
 }
