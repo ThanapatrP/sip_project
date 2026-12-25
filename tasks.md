@@ -37,7 +37,7 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 - [x] 2.2 Types: `Frame`, `Effect`, `Step`, `ShaderPass`, `ParamSchema`. Steps receive the `analyze()` result as `analysis` (see `context.md` → Frames)
 - [x] 2.3 Render into a texture through a framebuffer, then draw that texture to the screen
 - [x] 2.8 Effect registry with two tiny test effects (invert, brightness), plus the current Bayer dither with its hardcoded palette, so the app keeps a real effect until 3.8. Test every registered effect: unique id, and each `select` default is one of its options
-- [ ] 2.4 Run a list of blocks in order with async `run()`; discard results from outdated runs
+- [x] 2.4 Run a list of blocks in order with async `run()`; discard results from outdated runs
 - [ ] 2.5 Support several GPU steps inside one block
 - [ ] 2.6 Texture pool keyed by size
 - [ ] 2.7 Cache each block's output; re-run only from the changed block onward

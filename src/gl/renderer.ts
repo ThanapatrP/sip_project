@@ -1,12 +1,12 @@
-// The renderer owns one canvas's WebGL2 context and the GPU objects drawn
-// with it. React creates it, calls setImage()/draw() when something changes,
-// and calls dispose() on cleanup; it never touches GL itself.
+// The renderer owns one canvas's WebGL2 context and everything drawn with it.
+// React creates it, calls setImage() / render() / setShowOriginal() when
+// something changes, and calls dispose() on cleanup; it never touches GL itself.
 //
-// Showing a result takes two passes:
-//  1. The effect pass draws image → output, a texture of the same size. For now
-//     that is a single effect; task 2.4 makes it a list of blocks.
-//  2. The display pass draws a texture → canvas (glsl/display.ts). Showing the
-//     original is this pass alone, on the image itself.
+// Getting a result on screen takes two stages:
+//  1. The pipeline: every block draws into a texture of its own, which is the
+//     next block's input (pipeline/chain.ts and blockRunner.ts).
+//  2. The display pass draws one texture → canvas (glsl/display.ts): the last
+//     block's output, or the image itself to show the original.
 //
 // Two conversions belong to the display pass, and happen only there:
 //  1. The Y flip. gl_FragCoord counts canvas rows from the *bottom*; our
@@ -19,26 +19,26 @@
 // neighbors), which works because the canvas is exactly the texture's size;
 // CSS does all the on-screen scaling.
 
-import type { AnyEffect } from '../pipeline/effect'
-import type { ParamSchema, ParamValues } from '../pipeline/params'
+import type { Block } from '../pipeline/block'
+import { BlockChain } from '../pipeline/chain'
+import { BlockRunner, type GLFrame } from './blockRunner'
 import { createContext } from './context'
-import { EffectProgram } from './effectProgram'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
 import { DISPLAY_FRAGMENT_SHADER } from './glsl/display'
-import { createFrameTexture, createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
+import { createFrameTexture } from './renderTarget'
 import { createProgram } from './shader'
 
 export class Renderer {
   private readonly gl: WebGL2RenderingContext
   private readonly displayProgram: WebGLProgram
-  /**
-   * Compiled effect passes, by their GLSL code. Compiling can take many
-   * milliseconds, so each pass is compiled once, when it is first drawn.
-   */
-  private readonly programs = new Map<string, EffectProgram>()
-  private image: WebGLTexture | null = null
-  /** The effect's result, the same size as the image. */
-  private output: RenderTarget | null = null
+  private readonly runner: BlockRunner
+  private readonly chain: BlockChain<GLFrame>
+  private source: GLFrame | null = null
+  /** The pipeline's last finished output. Belongs to `chain`, so never freed here. */
+  private result: GLFrame | null = null
+  /** The newest render() call, for toPng() to wait for. */
+  private rendering: Promise<void> = Promise.resolve()
+  private showOriginal = false
 
   /** Throws GLUnavailableError or ShaderError if the GPU can't be set up. */
   constructor(canvas: HTMLCanvasElement) {
@@ -46,6 +46,8 @@ export class Renderer {
     this.displayProgram = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: DISPLAY_FRAGMENT_SHADER })
     gl.useProgram(this.displayProgram)
     gl.uniform1i(gl.getUniformLocation(this.displayProgram, 'u_image'), 0) // texture unit 0
+    this.runner = new BlockRunner(gl)
+    this.chain = new BlockChain(this.runner)
 
     // Upload rules for our pixel conventions: no Y flip, no premultiplying.
     // ImageBitmaps ignore these two flags (their own createImageBitmap
@@ -56,62 +58,52 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
   }
 
-  /**
-   * Uploads `bitmap` as the image texture (replacing any previous one) and
-   * sizes the canvas to match it, one canvas pixel per texel.
-   */
+  /** Uploads `bitmap` as the source image, replacing any previous one. Shows nothing until render(). */
   setImage(bitmap: ImageBitmap) {
     const gl = this.gl
     const { width, height } = bitmap
-    this.deleteTextures()
+    this.deleteImages()
 
-    this.image = createFrameTexture(gl, width, height)
+    const texture = createFrameTexture(gl, width, height)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
-    this.output = createRenderTarget(gl, width, height)
-    this.resize(width, height)
+    this.source = { texture, width, height, meta: {}, target: null }
+    this.runner.setOriginal(texture)
   }
 
   /**
-   * Draws the current image with `effect` applied to the canvas. Does nothing
-   * before setImage(). Throws a ShaderError if the effect doesn't compile.
+   * Runs `blocks` on the image and shows the result. If another render()
+   * starts before this one is done, this one's result is dropped. Rejects,
+   * with a ShaderError if a shader doesn't compile, and then the last good
+   * result stays on screen. Does nothing before setImage().
    */
-  draw(effect: AnyEffect, params: ParamValues<ParamSchema>) {
-    if (!this.image || !this.output) return
-    this.runEffect(this.image, this.output, effect, params)
-    this.display(this.output.texture)
+  render(blocks: readonly Block[]): Promise<void> {
+    this.rendering = this.run(blocks)
+    return this.rendering
   }
 
-  /** Draws the current image unchanged. Does nothing before setImage(). */
-  drawOriginal() {
-    if (!this.image) return
-    this.display(this.image)
+  private async run(blocks: readonly Block[]) {
+    if (!this.source) return
+    const result = await this.chain.run(this.source, blocks)
+    if (!result) return // outdated: a newer render() takes over
+    this.result = result
+    this.show()
   }
 
-  /** The effect pass: draws `input` with `effect` applied into `output`. Only its first step, until task 2.5. */
-  private runEffect(input: WebGLTexture, output: RenderTarget, effect: AnyEffect, params: ParamValues<ParamSchema>) {
-    const { gl } = this
-    const { width, height } = output
-    const [step] = effect.steps
-    // No effect needs these yet (context.md → CPU steps, and task 3.5).
-    if (step.kind !== 'gpu' || effect.analyze) throw new Error(`The engine can't run "${effect.name}" yet.`)
-    const uniforms = step.pass.uniforms({ params, analysis: undefined, width, height })
-    const program = this.program(step.pass.fragment)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, output.framebuffer)
-    program.draw({ prev: input, original: input, width, height }, uniforms)
+  /** Switches between the pipeline's result and the image without any effects. */
+  setShowOriginal(showOriginal: boolean) {
+    this.showOriginal = showOriginal
+    this.show()
   }
 
-  private program(fragment: string): EffectProgram {
-    let program = this.programs.get(fragment)
-    if (!program) {
-      program = new EffectProgram(this.gl, fragment)
-      this.programs.set(fragment, program)
-    }
-    return program
+  private show() {
+    const frame = this.showOriginal ? this.source : this.result
+    if (frame) this.display(frame)
   }
 
-  /** The display pass: draws `texture` to the canvas. */
-  private display(texture: WebGLTexture) {
+  /** The display pass: draws `frame` to the canvas, one canvas pixel per texel. */
+  private display({ texture, width, height }: GLFrame) {
     const gl = this.gl
+    this.resize(width, height)
     gl.useProgram(this.displayProgram)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null) // null = the canvas
     // drawingBuffer* rather than canvas.width/height: if the canvas is bigger
@@ -124,8 +116,8 @@ export class Renderer {
   }
 
   /**
-   * Draws the current image and returns the result as a PNG, at the working
-   * size: exactly the pixels the preview shows.
+   * The pipeline's result as a PNG, at the working size: exactly the pixels
+   * the preview shows (also while the original is being shown).
    *
    * It has to draw first. After the browser has shown a frame it may clear the
    * canvas's buffer (`preserveDrawingBuffer` is off, which is faster), so
@@ -140,20 +132,31 @@ export class Renderer {
    * In Brave, a few hundred pixels per image come out 1 step (of 255) off. That
    * is its fingerprinting protection adding noise to canvas reads, not a bug here.
    */
-  toPng(effect: AnyEffect, params: ParamValues<ParamSchema>): Promise<Blob> {
+  async toPng(): Promise<Blob> {
+    // Saving right after an edit has to include that edit. A new render() can
+    // start while we wait, so wait until there is no newer one.
+    let latest
+    do {
+      latest = this.rendering
+      await latest
+    } while (latest !== this.rendering)
+
+    // A lost context draws nothing, which would save an empty image.
+    if (this.gl.isContextLost()) {
+      throw new Error("Couldn't save: the GPU was reset. Reload the page and try again.")
+    }
+    if (!this.result) throw new Error("Couldn't save: there is no result yet.")
+
+    this.display(this.result)
     const canvas = this.gl.canvas as HTMLCanvasElement
-    return new Promise((resolve, reject) => {
-      // A lost context draws nothing, which would save an empty image.
-      if (this.gl.isContextLost()) {
-        reject(new Error("Couldn't save: the GPU was reset. Reload the page and try again."))
-        return
-      }
-      this.draw(effect, params)
+    const blob = new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("Couldn't save: the browser failed to create the PNG."))),
+        (b) => (b ? resolve(b) : reject(new Error("Couldn't save: the browser failed to create the PNG."))),
         'image/png',
       )
     })
+    this.show() // back to the original, if that was showing
+    return blob
   }
 
   /**
@@ -162,17 +165,17 @@ export class Renderer {
    * remount can build a new Renderer on it (see context.ts).
    */
   dispose() {
-    this.deleteTextures()
-    for (const program of this.programs.values()) program.dispose()
-    this.programs.clear()
+    this.deleteImages()
+    this.runner.dispose()
     this.gl.deleteProgram(this.displayProgram)
   }
 
-  private deleteTextures() {
-    if (this.image) this.gl.deleteTexture(this.image)
-    if (this.output) deleteRenderTarget(this.gl, this.output)
-    this.image = null
-    this.output = null
+  private deleteImages() {
+    this.chain.reset()
+    this.result = null
+    this.runner.setOriginal(null)
+    if (this.source) this.gl.deleteTexture(this.source.texture)
+    this.source = null
   }
 
   /** Sets the canvas's real pixel size: what the GPU draws into. Its size on screen is separate (CSS). */
