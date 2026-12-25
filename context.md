@@ -207,7 +207,7 @@ draw(frame);                                           // only the last frame re
   - The canvas keeps the default `premultipliedAlpha: true`; the final display shader premultiplies (one line).
   - Readback is straight, like `ImageData` and PNG, so `analyze`, CPU steps and export need no conversion.
   - `PREV` and `ORIGINAL` in `sip_pass` return straight colors, and `COLOR` is straight.
-  - Unverified: browsers may store decoded images premultiplied internally, so asking for straight alpha could lose a little color precision in nearly transparent pixels. Test with a semi-transparent PNG in task 1.6.
+  - Checked in Brave (Chromium) on 2026-12-25: a semi-transparent PNG that isn't shrunk reaches the GPU with its exact colors at every alpha level. Images over 2048 px are shrunk premultiplied and converted back (`sourceImage.ts`), so nearly transparent pixels lose some color precision there. Not checked in Safari or Firefox.
 
 ### CPU steps *(decided 2026-12-24)*
 - For work where pixels depend on each other's results or on whole regions (e.g. pixel sorting, connected regions, low-poly triangulation). If a shader can do it, use a GPU step.
