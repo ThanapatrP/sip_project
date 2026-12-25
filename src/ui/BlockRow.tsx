@@ -11,15 +11,26 @@ interface Props {
 export function BlockRow({ block, isSelected }: Props) {
   const selectBlock = usePipeline((s) => s.selectBlock)
   const removeBlock = usePipeline((s) => s.removeBlock)
+  const setEnabled = usePipeline((s) => s.setEnabled)
   const { name } = block.effect
 
   return (
     <li className={`flex items-center rounded-md ${isSelected ? 'bg-neutral-800' : 'hover:bg-neutral-900'}`}>
+      {/* The label makes a bigger target than the box itself, for fingers. */}
+      <label className="flex shrink-0 items-center self-stretch pr-1 pl-3" title={block.enabled ? 'Turn off' : 'Turn on'}>
+        <input
+          type="checkbox"
+          aria-label={`${name} on`}
+          checked={block.enabled}
+          onChange={(e) => setEnabled(block.id, e.target.checked)}
+          className="size-4 accent-neutral-300"
+        />
+      </label>
       <button
         type="button"
         aria-current={isSelected}
         onClick={() => selectBlock(block.id)}
-        className="min-w-0 flex-1 truncate rounded-md py-2 pl-3 text-left text-sm text-neutral-200 focus-visible:outline-2 focus-visible:outline-neutral-400"
+        className={`min-w-0 flex-1 truncate rounded-md py-2 pl-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 ${block.enabled ? 'text-neutral-200' : 'text-neutral-500'}`}
       >
         {name}
       </button>

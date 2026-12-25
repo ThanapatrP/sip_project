@@ -45,7 +45,7 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 ### Block list
 - [x] 2.9 Zustand store for the block list and params
 - [x] 2.10 Show the list; add and remove blocks
-- [ ] 2.11 Turn a block on and off
+- [x] 2.11 Turn a block on and off
 - [ ] 2.12 Generate a block's controls from its `ParamSchema`
 - [ ] 2.13 Drag to reorder with dnd-kit
 
