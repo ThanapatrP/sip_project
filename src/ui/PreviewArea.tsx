@@ -1,7 +1,9 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { exportName } from '../image/exportName'
 import type { SourceImage } from '../image/sourceImage'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
-import { ImageView } from './ImageView'
+import { platform } from '../platform'
+import { ImageView, type ImageViewHandle } from './ImageView'
 import { usePanZoom } from './view/usePanZoom'
 
 interface Props {
@@ -16,7 +18,22 @@ interface Props {
 // below it (drag to pan, scroll to zoom), or an empty state asking for an image.
 export function PreviewArea({ image, error, isDragging, strength, onOpenClick }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const imageViewRef = useRef<ImageViewHandle>(null)
+  // Remembers which image it belongs to, so it disappears when another one is opened.
+  const [saveError, setSaveError] = useState<{ image: SourceImage; message: string } | null>(null)
   const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image)
+
+  const save = async () => {
+    if (!image || !imageViewRef.current) return
+    setSaveError(null)
+    try {
+      await platform.saveFile(await imageViewRef.current.toPng(), exportName(image.name))
+    } catch (e) {
+      setSaveError({ image, message: (e as Error).message })
+    }
+  }
+
+  const message = error ?? (saveError?.image === image ? saveError?.message : null)
 
   return (
     <div className="flex h-full flex-col">
@@ -44,6 +61,9 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
               Fit
             </Button>
             <Button onClick={onOpenClick}>Open image…</Button>
+            <Button onClick={save} title={`Save the result at ${image.bitmap.width} × ${image.bitmap.height} px`}>
+              Save PNG
+            </Button>
           </div>
         </div>
       )}
@@ -51,6 +71,7 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
       <div ref={viewportRef} className="relative min-h-0 flex-1 overflow-hidden">
         {image ? (
           <ImageView
+            ref={imageViewRef}
             image={image}
             view={view}
             strength={strength}
@@ -71,12 +92,12 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
           </div>
         )}
 
-        {error && (
+        {message && (
           <p
             role="alert"
             className="absolute inset-x-4 bottom-4 rounded-md bg-red-950/90 px-3 py-2 text-sm text-red-200"
           >
-            {error}
+            {message}
           </p>
         )}
       </div>

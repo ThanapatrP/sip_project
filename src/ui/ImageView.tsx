@@ -1,12 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PointerEventHandler } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import type { PointerEventHandler, Ref } from 'react'
 import { DITHER } from '../dither/settings'
 import { Renderer, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
 
+/** What the parent can ask this component to do, through its ref. */
+export interface ImageViewHandle {
+  /** The current result as a PNG, at the working size. */
+  toPng(): Promise<Blob>
+}
+
 interface Props {
+  ref?: Ref<ImageViewHandle>
   image: SourceImage
   /** null until the viewport has been measured; the image stays hidden until then. */
   view: View | null
@@ -29,7 +36,7 @@ interface Props {
 // size. So the view, the zoom % and later the export all use one coordinate
 // system, the original image, and the browser stretches the working pixels
 // to fill it.
-export function ImageView({ image, view, strength, isPanning, handlers }: Props) {
+export function ImageView({ ref, image, view, strength, isPanning, handlers }: Props) {
   const { bitmap } = image
   const rendererRef = useRef<Renderer | null>(null)
   const [setupError, setSetupError] = useState<unknown>(null)
@@ -76,6 +83,19 @@ export function ImageView({ image, view, strength, isPanning, handlers }: Props)
   useEffect(() => {
     rendererRef.current?.draw({ ...DITHER, strength })
   }, [bitmap, strength])
+
+  // The renderer stays private to this component; the Save button, which lives
+  // in the parent, only gets this one function.
+  useImperativeHandle(
+    ref,
+    () => ({
+      async toPng() {
+        if (!rendererRef.current) throw new Error("Couldn't save: the preview isn't running.")
+        return rendererRef.current.toPng({ ...DITHER, strength })
+      },
+    }),
+    [strength],
+  )
 
   // How big one working pixel is on screen, in CSS pixels. Above 1, pixels
   // are shown as sharp squares; below, the browser smooths them.
