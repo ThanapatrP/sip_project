@@ -64,25 +64,41 @@ Written in plain GLSL with the shared header from 2.1. No custom shader block ye
 
 For each effect: write the shader, define its params, add a CPU reference with a test where practical, and check it in Chrome.
 
-Size blocks first, so every later effect is tested with changing sizes (rules in `context.md` → Size blocks):
+Each chunk is one PR.
+
+### A. Size blocks
+First, so every later effect is tested with changing sizes. Rules in `context.md` → Size blocks.
 
 - [x] 3.11 Let a step choose its output size, and make the preview follow it; Downscale
 - [ ] 3.12 Upscale
 - [ ] 3.13 Crop / extend. The picture should not jump around in the preview while cropping
 - [ ] 3.14 `ORIGINAL` goes through the same size blocks as the picture
 
-Then the effects:
+### B. Simple effects
+One GPU step each, no engine changes.
 
-- [ ] 3.15 Sticker outline: a border around the visible shape, with a "Make room" option
 - [ ] 3.1 Posterize
 - [ ] 3.2 Halftone (rotated grid, dot shapes)
+
+### C. Outlines
+Several steps each. Needs A: Sticker outline makes room like Extend does, and Edge lines can read `ORIGINAL`.
+
 - [ ] 3.3 Edge lines (Sobel), from the previous result or from `ORIGINAL`
 - [ ] 3.4 Smoother edge lines: blur, then Sobel, then threshold (first real multi-step block)
-- [ ] 3.5 `analyze()`: small readback plus k-means, with tests
+- [ ] 3.15 Sticker outline: a border around the visible shape, with a "Make room" option
+
+### D. Colors from the image
+3.5 comes first, the rest builds on it.
+
 - [x] 3.6 **(decide)** How a step receives the result of `analyze()`: as `analysis`, next to `params` (decided early, for 2.2)
+- [ ] 3.5 `analyze()`: small readback plus k-means, with tests
 - [ ] 3.7 Palette snap
 - [ ] 3.8 Bayer dither using the extracted palette (2×2, 4×4, 8×8), with the cell size relative to the image
 - [ ] 3.9 Lock palette: later blocks reuse an earlier palette
+
+### E. Show it off
+Last, because it uses all the effects.
+
 - [ ] 3.10 Make 3 to 5 starter presets that show the effects off
 
 Optional: pixel sorting. It would be the first effect with a CPU step, so it includes building the CPU path.
