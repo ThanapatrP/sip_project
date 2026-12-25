@@ -81,7 +81,7 @@ One codebase: the web app is the main product. Desktop apps are wrappers around 
 - Rules:
   - **Named params only**, never positional.
   - **Sizes are relative** to the image (a fraction of the shorter side), so a preset looks the same at any resolution.
-  - `format` versions the file. Each builtin has its own `version`, so improving an effect doesn't silently change old presets.
+  - `format` versions the file. Each builtin has its own `version`, so improving an effect doesn't silently change old presets. Opening an older version converts its params to ones that give the same look.
   - Anything random uses the preset's `seed`, so results can be reproduced.
   - Every block can read both `PREV` (previous block's output) and `ORIGINAL` (source image, with the size blocks so far applied).
   - Optional `enabled` flag per block (default `true`).
@@ -165,14 +165,17 @@ interface Frame {
   width: number;           // size can change between blocks (crop, pixelate, downscale)
   height: number;
   region: Region;          // which part of the opened image it shows, after crops and extends
-  meta: { palette?: Palette /* later: histogram, average color, ... */ };
+  meta: { palette?: Palette /* and what the settings panel shows; later: histogram, average color, ... */ };
 }
 
 // S = the effect's param schema, P = the param values that follow from it, A = what analyze() returns
 interface Effect<S, A = undefined> {
   id: string; name: string; version: number;
   params: S;                                           // drives the UI, defaults and types
-  analyze?(input: ImageSample, params: ParamValues<S>): A | Promise<A>;  // optional whole-image step, cached
+  analyze?(input: ImageSample, params: ParamValues<S>, meta: FrameMeta): A | Promise<A>;  // optional whole-image step, cached
+  analyzeParams?: (keyof S)[];                         // the params analyze() looks at; others don't start it again
+  palette?(ctx: { params: ParamValues<S>; analysis: A }): PaletteUse;  // the palette it used, and whether to lock it
+  upgrade?(params: object, version: number): object;   // params saved by an older version → the same look now
   steps: Step<ParamValues<S>, A>[];                    // one or more, run in order
 }
 
@@ -190,7 +193,7 @@ let frame = fromImage(original);
 for (const block of blocks) frame = await block.run(frame);
 draw(frame);                                           // only the last frame reaches the screen
 ```
-- **Pixels and metadata travel separately.** Pixels are a GPU texture; `meta` is a CPU-side object. A shader can only output pixels, so anything about pixel content (palette, histogram) comes from an `analyze` step: render a small copy (~128 px), `readPixels` it, compute in JS.
+- **Pixels and metadata travel separately.** Pixels are a GPU texture; `meta` is a CPU-side object. A shader can only output pixels, so anything about pixel content (palette, histogram) comes from an `analyze` step: render a small copy (at most 128 px), `readPixels` it, compute in JS. The copy picks single pixels at scrambled places instead of averaging, so it has only colors that are really in the image.
 - **`analyze()` → steps:** the engine passes its result to every step of the block as `analysis`; a GPU step turns it into uniforms in `uniforms()`. Example: Palette snap's `analyze` returns the k-means colors, and its shader gets them as uniforms. `width` / `height` are there for values that depend on the image size, such as Bayer's cell size in pixels.
 - **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image after the size blocks so far → `ORIGINAL`, palette → `PALETTE*`.
 - **`INPUT`, for built-in effects with several steps:** `PREV` is the previous *step's* output, so after a blur the sharp picture would be gone. A step that declares `uniform sampler2D INPUT` gets the picture itself: what the block received or, after a step that changed the size, what that step made of it. `blockInput` is the size the block received. Not part of the SIP shading language, because custom shaders have one step.
@@ -251,7 +254,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 
 ### Metadata rules
 - **Default: compute on request.** A block that needs a palette (built-in Palette snap, or a Custom shader with `uses palette;`) gets one computed from **its own input**, cached per frame. Always accurate; costs one readback per block that needs it.
-- **Lock (explicit):** a palette block can "lock palette", publishing its palette to `meta`; later blocks reuse it instead of recomputing (e.g. extract at block 2, reuse at the end). Never the default, because carried-forward metadata goes stale when blocks in between change the colors.
+- **Lock (explicit):** a palette block can "lock palette", publishing its palette to `meta`; later blocks reuse it instead of recomputing (e.g. extract at block 2, reuse at the end). Palette snap and Bayer dither both have this option. A block that is set to a fixed palette (PICO-8) keeps that one. Never the default, because carried-forward metadata goes stale when blocks in between change the colors.
 
 ### Caching and performance
 - Cache each block's output texture. When block N changes, re-run from N onward; blocks before it are reused.
@@ -328,3 +331,4 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-25 — `ORIGINAL` goes through the same size blocks as the picture, but no other effects — it always lines up and has the same size, so effects and custom shaders need no correction; cost: detail lost in a downscale is lost in `ORIGINAL` too.
 - 2026-12-25 — Two outline effects: Sticker outline (a border around the shape) and Edge lines (Sobel, lines inside the picture) — they look completely different; "Outline" alone was ambiguous.
 - 2026-12-25 — Steps of a built-in effect can read `INPUT`, the picture their block started with — Edge lines and Sticker outline draw on the picture after steps that replaced it.
+- 2026-12-25 — k-means picks its starting colors with a fixed rule instead of randomly — the same image always gives the same palette, without using the preset's `seed`.

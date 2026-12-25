@@ -24,6 +24,12 @@ describe('averageCell', () => {
     expect(averageCell(img, 0, 0, 2)).toEqual({ rgb: [1, 0, 0], alpha: 0.5 })
   })
 
+  it('uses 6 × 6 evenly spread pixels of a big cell', () => {
+    // 12 px wide, so every second pixel counts: the odd ones. They are white here, the others black.
+    const img = image(12, ...Array.from({ length: 144 }, (_, i) => (i % 2 ? WHITE : BLACK)))
+    expect(averageCell(img, 5, 5, 12)).toEqual({ rgb: [1, 1, 1], alpha: 1 })
+  })
+
   it('handles a fully transparent cell', () => {
     expect(averageCell(image(1, [0, 255, 0, 0]), 0, 0, 1)).toEqual({ rgb: [0, 0, 0], alpha: 0 })
   })
