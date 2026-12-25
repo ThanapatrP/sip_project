@@ -12,7 +12,7 @@ export function ParamsPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col border-t border-neutral-800">
-      <PanelSection title={block ? `${block.effect.name} settings` : 'Settings'}>
+      <PanelSection title={block ? `${block.name ?? block.effect.name} settings` : 'Settings'}>
         {block && params.length > 0 ? (
           // The key gives every block its own controls, so nothing carries
           // over (a slider being dragged, focus) when another one is selected.

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { bayerDither } from '../effects/bayerDither'
 import { brightness } from '../effects/brightness'
 import { invert } from '../effects/invert'
+import { createBlock } from './block'
 import { usePipeline } from './store'
 
 const state = () => usePipeline.getState()
@@ -70,6 +71,15 @@ describe('pipeline store', () => {
     state().setEnabled(a.id, false)
     expect(state().blocks[0]).toMatchObject({ enabled: false })
     expect(state().blocks[0].params).toBe(a.params)
+  })
+
+  it('replaces everything when a preset is opened', () => {
+    threeBlocks()
+    const blocks = [createBlock(invert), createBlock(brightness)]
+    state().openPreset({ info: { name: 'Test' }, blocks })
+    expect(state()).toMatchObject({ blocks, selectedId: blocks[0].id, presetInfo: { name: 'Test' } })
+    state().openPreset({ info: {}, blocks: [] })
+    expect(state()).toMatchObject({ blocks: [], selectedId: null, presetInfo: {} })
   })
 
   it.each([
