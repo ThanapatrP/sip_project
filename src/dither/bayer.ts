@@ -1,5 +1,5 @@
 // The Bayer threshold table. Computed here on the CPU once per draw and sent
-// to the shader (src/gl/glsl/bayer.ts) as a uniform; the per-pixel dithering
+// to the shader (src/effects/bayerDither.ts) as a uniform; the per-pixel dithering
 // happens on the GPU. bayerReference.ts is a CPU copy of that part, for tests.
 //
 // The idea: reducing an image to a few colors makes smooth areas snap into

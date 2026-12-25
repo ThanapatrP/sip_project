@@ -1,0 +1,17 @@
+// Every built-in effect. To add one: write its file, then list it here. The
+// engine, the block list and the settings panel all work from this list.
+
+import type { AnyEffect } from '../pipeline/effect'
+import { bayerDither } from './bayerDither'
+import { brightness } from './brightness'
+import { invert } from './invert'
+
+/** In the order the "add effect" list shows them. */
+export const EFFECTS: readonly AnyEffect[] = [bayerDither, brightness, invert]
+
+const byId = new Map(EFFECTS.map((effect) => [effect.id, effect]))
+
+/** The effect a preset means by `id`, or `undefined` if this version of the app doesn't have it. */
+export function findEffect(id: string): AnyEffect | undefined {
+  return byId.get(id)
+}

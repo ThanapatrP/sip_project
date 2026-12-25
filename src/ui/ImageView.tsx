@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { PointerEventHandler, Ref } from 'react'
-import { DITHER } from '../dither/settings'
 import { Renderer, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
+import type { Block } from '../pipeline/block'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
 
@@ -17,9 +17,8 @@ interface Props {
   image: SourceImage
   /** null until the viewport has been measured; the image stays hidden until then. */
   view: View | null
-  /** Dither strength, see DitherSettings. */
-  strength: number
-  /** Show the image without the effect. */
+  blocks: readonly Block[]
+  /** Show the image without the effects. */
   showOriginal: boolean
   isPanning: boolean
   handlers: {
@@ -35,13 +34,13 @@ interface Props {
 //
 // It has two sizes: its real pixels are the working copy (at most 2048 px,
 // see sourceImage.ts), but it is laid out on the page at the image's *real*
-// size. So the view, the zoom % and later the export all use one coordinate
-// system, the original image, and the browser stretches the working pixels
-// to fill it.
-export function ImageView({ ref, image, view, strength, showOriginal, isPanning, handlers }: Props) {
+// size. So the view and the zoom % use one coordinate system, the original
+// image, and the browser stretches the working pixels to fill it.
+export function ImageView({ ref, image, view, blocks, showOriginal, isPanning, handlers }: Props) {
   const { bitmap } = image
   const rendererRef = useRef<Renderer | null>(null)
   const [setupError, setSetupError] = useState<unknown>(null)
+  const [renderError, setRenderError] = useState<unknown>(null)
 
   // A callback ref: React calls it with the canvas element when the element
   // appears, and calls the function it returns when the element goes away.
@@ -70,22 +69,26 @@ export function ImageView({ ref, image, view, strength, showOriginal, isPanning,
     }
   }, [])
 
-  // Uploading and drawing are separate effects because they are needed at
+  // Uploading and rendering are separate effects because they are needed at
   // different times. An upload copies the whole image to the GPU (up to 16 MB),
-  // so it runs only for a new image. A draw only sends a few uniforms, so it
-  // can run on every slider step. Panning and zooming re-render this component
-  // but only change CSS, so neither effect runs for them.
+  // so it runs only for a new image. Rendering stays on the GPU, so it can run
+  // on every slider step. Panning and zooming re-render this component but
+  // only change CSS, so none of these effects run for them.
   //
   // Ref callbacks run before effects, so the renderer already exists here.
-  // Effects run in the order they are written: a new image is uploaded, then drawn.
+  // Effects run in the order they are written: a new image is uploaded, then rendered.
   useEffect(() => {
     rendererRef.current?.setImage(bitmap)
   }, [bitmap])
 
   useEffect(() => {
-    if (showOriginal) rendererRef.current?.drawOriginal()
-    else rendererRef.current?.draw({ ...DITHER, strength })
-  }, [bitmap, strength, showOriginal])
+    // A failed render keeps the last good result on screen, with the error over it.
+    rendererRef.current?.render(blocks).then(() => setRenderError(null), setRenderError)
+  }, [bitmap, blocks])
+
+  useEffect(() => {
+    rendererRef.current?.setShowOriginal(showOriginal)
+  }, [showOriginal])
 
   // The renderer stays private to this component; the Save button, which lives
   // in the parent, only gets this one function.
@@ -94,15 +97,17 @@ export function ImageView({ ref, image, view, strength, showOriginal, isPanning,
     () => ({
       async toPng() {
         if (!rendererRef.current) throw new Error("Couldn't save: the preview isn't running.")
-        return rendererRef.current.toPng({ ...DITHER, strength })
+        return rendererRef.current.toPng()
       },
     }),
-    [strength],
+    [],
   )
 
   // How big one working pixel is on screen, in CSS pixels. Above 1, pixels
   // are shown as sharp squares; below, the browser smooths them.
   const workingPixelSize = view ? (view.scale * image.width) / bitmap.width : 0
+
+  const error = setupError ?? renderError
 
   return (
     <>
@@ -122,13 +127,13 @@ export function ImageView({ ref, image, view, strength, showOriginal, isPanning,
           imageRendering: workingPixelSize > 1 ? 'pixelated' : 'auto',
         }}
       />
-      {setupError !== null && (
+      {error !== null && (
         <div className="absolute inset-x-4 top-4">
-          {setupError instanceof ShaderError ? (
-            <ShaderErrorPanel error={setupError} />
+          {error instanceof ShaderError ? (
+            <ShaderErrorPanel error={error} />
           ) : (
             <p role="alert" className="rounded-md bg-red-950/90 px-3 py-2 text-sm text-red-200">
-              {(setupError as Error).message}
+              {(error as Error).message}
             </p>
           )}
         </div>

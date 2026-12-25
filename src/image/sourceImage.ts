@@ -14,14 +14,14 @@ export const ACCEPTED_FORMATS_LABEL = 'PNG, JPEG, WebP, GIF, AVIF or BMP'
 
 /**
  * Longest side of the working copy, in pixels. Effects run on this copy while
- * editing; export (task 2.16) renders the original size. 2048 is the largest
- * texture every WebGL2 device must support (context.md → Caching and performance).
+ * editing, and the saved PNG has this size too. 2048 is the largest texture
+ * every WebGL2 device must support (context.md → Caching and performance).
  */
 export const MAX_WORKING_SIZE = 2048
 
 export interface SourceImage {
   name: string
-  /** The image's real size, as in the file. The preview's zoom % and (later) export use this. */
+  /** The image's real size, as in the file. The preview's zoom % uses this. */
   width: number
   height: number
   /**

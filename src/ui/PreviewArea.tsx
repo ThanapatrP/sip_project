@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { exportName } from '../image/exportName'
 import type { SourceImage } from '../image/sourceImage'
+import type { Block } from '../pipeline/block'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
 import { platform } from '../platform'
 import { Button, HoldButton } from './Button'
@@ -11,13 +12,13 @@ interface Props {
   image: SourceImage | null
   error: string | null
   isDragging: boolean
-  strength: number
+  blocks: readonly Block[]
   onOpenClick(): void
 }
 
 // The canvas area: a slim bar with the file info and view controls, the image
 // below it (drag to pan, scroll to zoom), or an empty state asking for an image.
-export function PreviewArea({ image, error, isDragging, strength, onOpenClick }: Props) {
+export function PreviewArea({ image, error, isDragging, blocks, onOpenClick }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageViewRef = useRef<ImageViewHandle>(null)
   const [showOriginal, setShowOriginal] = useState(false)
@@ -46,7 +47,7 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
             {image.bitmap.width !== image.width && (
               <span
                 className="text-neutral-500"
-                title="While you edit, effects run on a smaller working copy (at most 2048 px on the longest side)."
+                title="Large images are scaled down to at most 2048 px on the longest side. The saved PNG has this size too."
               >
                 {' '}
                 · editing at {image.bitmap.width} × {image.bitmap.height}
@@ -62,7 +63,7 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
             <HoldButton
               isHeld={showOriginal}
               onHeldChange={setShowOriginal}
-              title="Hold to see the image without the effect"
+              title="Hold to see the image without the effects"
             >
               Hold for original
             </HoldButton>
@@ -83,7 +84,7 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
             ref={imageViewRef}
             image={image}
             view={view}
-            strength={strength}
+            blocks={blocks}
             showOriginal={showOriginal}
             isPanning={isPanning}
             handlers={imageHandlers}

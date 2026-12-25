@@ -1,13 +1,12 @@
-// The renderer owns one canvas's WebGL2 context and the GPU objects drawn
-// with it. React creates it, calls setImage()/draw() when something changes,
-// and calls dispose() on cleanup; it never touches GL itself.
+// The renderer owns one canvas's WebGL2 context and everything drawn with it.
+// React creates it, calls setImage() / render() / setShowOriginal() when
+// something changes, and calls dispose() on cleanup; it never touches GL itself.
 //
-// Showing a result takes two passes:
-//  1. The effect pass draws image → output, a texture of the same size. For now
-//     that is one hardcoded effect, Bayer dithering (glsl/bayer.ts); tasks 2.8
-//     and 2.4 replace it with a list of blocks, each drawing into its own texture.
-//  2. The display pass draws a texture → canvas (glsl/display.ts). Showing the
-//     original is this pass alone, on the image itself.
+// Getting a result on screen takes two stages:
+//  1. The pipeline: every block draws into a texture of its own, which is the
+//     next block's input (pipeline/chain.ts and blockRunner.ts).
+//  2. The display pass draws one texture → canvas (glsl/display.ts): the last
+//     block's output, or the image itself to show the original.
 //
 // Two conversions belong to the display pass, and happen only there:
 //  1. The Y flip. gl_FragCoord counts canvas rows from the *bottom*; our
@@ -20,78 +19,35 @@
 // neighbors), which works because the canvas is exactly the texture's size;
 // CSS does all the on-screen scaling.
 
-import { srgbToOklab } from '../color/oklab'
-import { MAX_PALETTE } from '../color/palettes'
-import type { RGB } from '../color/rgb'
-import { bayerThresholds } from '../dither/bayer'
+import type { Block } from '../pipeline/block'
+import { BlockChain } from '../pipeline/chain'
+import { BlockRunner, type GLFrame } from './blockRunner'
 import { createContext } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
-import { BAYER_EFFECT, MAX_BAYER } from './glsl/bayer'
 import { DISPLAY_FRAGMENT_SHADER } from './glsl/display'
-import { createFrameTexture, createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
-import { createEffectProgram, createProgram } from './shader'
-
-export interface DitherSettings {
-  /** Up to MAX_PALETTE sRGB colors. */
-  palette: readonly RGB[]
-  /** Bayer matrix size: 2, 4 or 8. */
-  matrixSize: number
-  /** Nudge size in OKLab lightness (0–1). 0 = plain nearest color, no dithering. */
-  strength: number
-  /**
-   * One matrix cell, as a fraction of the image's shorter side (sizes are
-   * relative, context.md → Presets → Rules). Rounded to whole pixels, at least 1.
-   */
-  cellSize: number
-}
-
-// The dither pass's uniforms. PREV is the only built-in it uses that has to be
-// set; the engine will set the others once effects need them (task 2.8).
-const UNIFORMS = [
-  'PREV',
-  'u_palette',
-  'u_paletteOklab',
-  'u_paletteSize',
-  'u_bayer',
-  'u_bayerSize',
-  'u_strength',
-  'u_cellPx',
-] as const
-type UniformName = (typeof UNIFORMS)[number]
+import { createFrameTexture } from './renderTarget'
+import { createProgram } from './shader'
 
 export class Renderer {
   private readonly gl: WebGL2RenderingContext
-  private readonly ditherProgram: WebGLProgram
   private readonly displayProgram: WebGLProgram
-  // Where each uniform lives in the linked dither program. Looked up once: the
-  // lookup is a string search, too slow to repeat on every draw.
-  private readonly uniforms: Record<UniformName, WebGLUniformLocation | null>
-  private image: WebGLTexture | null = null
-  /** The effect's result, the same size as the image. */
-  private output: RenderTarget | null = null
-
-  // Reused upload buffers: GLSL arrays have a fixed size, so these always
-  // hold the full MAX_* length, with only the first entries in use.
-  private readonly paletteData = new Float32Array(MAX_PALETTE * 3)
-  private readonly paletteOklabData = new Float32Array(MAX_PALETTE * 3)
-  private readonly bayerData = new Float32Array(MAX_BAYER * MAX_BAYER)
+  private readonly runner: BlockRunner
+  private readonly chain: BlockChain<GLFrame>
+  private source: GLFrame | null = null
+  /** The pipeline's last finished output. Belongs to `chain`, so never freed here. */
+  private result: GLFrame | null = null
+  /** The newest render() call, for toPng() to wait for. */
+  private rendering: Promise<void> = Promise.resolve()
+  private showOriginal = false
 
   /** Throws GLUnavailableError or ShaderError if the GPU can't be set up. */
   constructor(canvas: HTMLCanvasElement) {
     const gl = (this.gl = createContext(canvas))
-    this.ditherProgram = createEffectProgram(gl, BAYER_EFFECT)
     this.displayProgram = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: DISPLAY_FRAGMENT_SHADER })
-    this.uniforms = Object.fromEntries(
-      UNIFORMS.map((name) => [name, gl.getUniformLocation(this.ditherProgram, name)]),
-    ) as Record<UniformName, WebGLUniformLocation | null>
-
-    // A sampler uniform holds a texture *unit* number, not a texture: the
-    // shader reads whatever texture is bound to that unit at draw time. We
-    // only use unit 0, so this is set once per program.
-    gl.useProgram(this.ditherProgram)
-    gl.uniform1i(this.uniforms.PREV, 0)
     gl.useProgram(this.displayProgram)
-    gl.uniform1i(gl.getUniformLocation(this.displayProgram, 'u_image'), 0)
+    gl.uniform1i(gl.getUniformLocation(this.displayProgram, 'u_image'), 0) // texture unit 0
+    this.runner = new BlockRunner(gl)
+    this.chain = new BlockChain(this.runner)
 
     // Upload rules for our pixel conventions: no Y flip, no premultiplying.
     // ImageBitmaps ignore these two flags (their own createImageBitmap
@@ -102,70 +58,66 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
   }
 
-  /**
-   * Uploads `bitmap` as the image texture (replacing any previous one) and
-   * sizes the canvas to match it, one canvas pixel per texel.
-   */
+  /** Uploads `bitmap` as the source image, replacing any previous one. Shows nothing until render(). */
   setImage(bitmap: ImageBitmap) {
     const gl = this.gl
     const { width, height } = bitmap
-    this.deleteTextures()
+    this.deleteImages()
 
-    this.image = createFrameTexture(gl, width, height)
+    const texture = createFrameTexture(gl, width, height)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
-    this.output = createRenderTarget(gl, width, height)
+    this.source = { texture, width, height, meta: {}, target: null }
+    this.runner.setOriginal(texture)
+  }
+
+  /**
+   * Runs `blocks` on the image and shows the result. If another render()
+   * starts before this one is done, this one's result is dropped. Rejects,
+   * with a ShaderError if a shader doesn't compile, and then the last good
+   * result stays on screen. Does nothing before setImage().
+   */
+  render(blocks: readonly Block[]): Promise<void> {
+    this.rendering = this.run(blocks)
+    return this.rendering
+  }
+
+  private async run(blocks: readonly Block[]) {
+    if (!this.source) return
+    const result = await this.chain.run(this.source, blocks)
+    if (!result) return // outdated: a newer render() takes over
+    this.result = result
+    this.show()
+  }
+
+  /** Switches between the pipeline's result and the image without any effects. */
+  setShowOriginal(showOriginal: boolean) {
+    this.showOriginal = showOriginal
+    this.show()
+  }
+
+  private show() {
+    const frame = this.showOriginal ? this.source : this.result
+    if (frame) this.display(frame)
+  }
+
+  /** The display pass: draws `frame` to the canvas, one canvas pixel per texel. */
+  private display({ texture, width, height }: GLFrame) {
+    const gl = this.gl
     this.resize(width, height)
-  }
-
-  /** Draws the current image, dithered, to the canvas. Does nothing before setImage(). */
-  draw(settings: DitherSettings) {
-    if (!this.image || !this.output) return
-    this.runDither(this.image, this.output, settings)
-    this.display(this.output.texture)
-  }
-
-  /** Draws the current image unchanged. Does nothing before setImage(). */
-  drawOriginal() {
-    if (!this.image) return
-    this.display(this.image)
-  }
-
-  /** The effect pass: draws `input`, dithered, into `output`. */
-  private runDither(input: WebGLTexture, output: RenderTarget, settings: DitherSettings) {
-    const gl = this.gl
-    gl.useProgram(this.ditherProgram)
-    this.setDitherUniforms(settings, output)
-    gl.bindFramebuffer(gl.FRAMEBUFFER, output.framebuffer)
-    // The viewport maps clip space (-1…1) onto the output's pixels. It isn't
-    // part of the framebuffer, so every pass sets its own.
-    gl.viewport(0, 0, output.width, output.height)
-    this.drawFullscreen(input)
-  }
-
-  /** The display pass: draws `texture` to the canvas. */
-  private display(texture: WebGLTexture) {
-    const gl = this.gl
     gl.useProgram(this.displayProgram)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null) // null = the canvas
     // drawingBuffer* rather than canvas.width/height: if the canvas is bigger
     // than the GPU allows, the browser silently makes the real buffer smaller,
     // and these report the size it actually got.
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
-    this.drawFullscreen(texture)
-  }
-
-  /** Runs the current program once for every output pixel, with `input` on texture unit 0. */
-  private drawFullscreen(input: WebGLTexture) {
-    const gl = this.gl
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, input)
-    // Three vertices, no vertex buffer: the vertex shader computes the corners from gl_VertexID.
+    gl.bindTexture(gl.TEXTURE_2D, texture)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
   /**
-   * Draws the current image and returns the result as a PNG, at the working
-   * size (task 2.16 adds full-size export).
+   * The pipeline's result as a PNG, at the working size: exactly the pixels
+   * the preview shows (also while the original is being shown).
    *
    * It has to draw first. After the browser has shown a frame it may clear the
    * canvas's buffer (`preserveDrawingBuffer` is off, which is faster), so
@@ -180,20 +132,31 @@ export class Renderer {
    * In Brave, a few hundred pixels per image come out 1 step (of 255) off. That
    * is its fingerprinting protection adding noise to canvas reads, not a bug here.
    */
-  toPng(settings: DitherSettings): Promise<Blob> {
+  async toPng(): Promise<Blob> {
+    // Saving right after an edit has to include that edit. A new render() can
+    // start while we wait, so wait until there is no newer one.
+    let latest
+    do {
+      latest = this.rendering
+      await latest
+    } while (latest !== this.rendering)
+
+    // A lost context draws nothing, which would save an empty image.
+    if (this.gl.isContextLost()) {
+      throw new Error("Couldn't save: the GPU was reset. Reload the page and try again.")
+    }
+    if (!this.result) throw new Error("Couldn't save: there is no result yet.")
+
+    this.display(this.result)
     const canvas = this.gl.canvas as HTMLCanvasElement
-    return new Promise((resolve, reject) => {
-      // A lost context draws nothing, which would save an empty image.
-      if (this.gl.isContextLost()) {
-        reject(new Error("Couldn't save: the GPU was reset. Reload the page and try again."))
-        return
-      }
-      this.draw(settings)
+    const blob = new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("Couldn't save: the browser failed to create the PNG."))),
+        (b) => (b ? resolve(b) : reject(new Error("Couldn't save: the browser failed to create the PNG."))),
         'image/png',
       )
     })
+    this.show() // back to the original, if that was showing
+    return blob
   }
 
   /**
@@ -202,41 +165,17 @@ export class Renderer {
    * remount can build a new Renderer on it (see context.ts).
    */
   dispose() {
-    this.deleteTextures()
-    this.gl.deleteProgram(this.ditherProgram)
+    this.deleteImages()
+    this.runner.dispose()
     this.gl.deleteProgram(this.displayProgram)
   }
 
-  private deleteTextures() {
-    if (this.image) this.gl.deleteTexture(this.image)
-    if (this.output) deleteRenderTarget(this.gl, this.output)
-    this.image = null
-    this.output = null
-  }
-
-  private setDitherUniforms({ palette, matrixSize, strength, cellSize }: DitherSettings, output: RenderTarget) {
-    const gl = this.gl
-    const u = this.uniforms
-
-    const colors = palette.slice(0, MAX_PALETTE)
-    colors.forEach((rgb, i) => {
-      this.paletteData.set(rgb, i * 3)
-      // Converted here, once per draw (a few dozen colors), instead of in
-      // the shader, where it would run again for every pixel.
-      this.paletteOklabData.set(srgbToOklab(rgb), i * 3)
-    })
-    gl.uniform3fv(u.u_palette, this.paletteData)
-    gl.uniform3fv(u.u_paletteOklab, this.paletteOklabData)
-    gl.uniform1i(u.u_paletteSize, colors.length)
-
-    const size = Math.min(matrixSize, MAX_BAYER)
-    this.bayerData.set(bayerThresholds(size))
-    gl.uniform1fv(u.u_bayer, this.bayerData)
-    gl.uniform1i(u.u_bayerSize, size)
-
-    gl.uniform1f(u.u_strength, strength)
-    const shorterSide = Math.min(output.width, output.height)
-    gl.uniform1f(u.u_cellPx, Math.max(1, Math.round(cellSize * shorterSide)))
+  private deleteImages() {
+    this.chain.reset()
+    this.result = null
+    this.runner.setOriginal(null)
+    if (this.source) this.gl.deleteTexture(this.source.texture)
+    this.source = null
   }
 
   /** Sets the canvas's real pixel size: what the GPU draws into. Its size on screen is separate (CSS). */
