@@ -5,7 +5,7 @@ import type { PaletteUse } from '../pipeline/frame'
 export function PaletteRow({ palette: { colors, isReused } }: { palette: PaletteUse }) {
   return (
     <div className="text-sm">
-      <ul className="flex flex-wrap gap-1" aria-label="The palette in use">
+      <ul className="flex flex-wrap gap-1" aria-label="Colors in use">
         {colors.map((color, i) => (
           <li
             key={i}
