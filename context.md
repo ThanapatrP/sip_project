@@ -182,8 +182,8 @@ type Step<P, A> =
 
 interface ShaderPass<P, A> {
   fragment: string;                                    // GLSL, compiled with the shared header
-  size?(ctx: { params: P; analysis: A; input: Size }): OutputSize;  // for steps that change the size; also run on ORIGINAL
-  uniforms(ctx: { params: P; analysis: A; input: Size; width: number; height: number }): Uniforms;  // width/height: the output's
+  size?(ctx: { params: P; analysis: A; input: Size; blockInput: Size }): OutputSize;  // for steps that change the size; also run on ORIGINAL
+  uniforms(ctx: { params: P; analysis: A; input: Size; blockInput: Size; width: number; height: number }): Uniforms;  // width/height: the output's
 }
 
 let frame = fromImage(original);
@@ -193,6 +193,7 @@ draw(frame);                                           // only the last frame re
 - **Pixels and metadata travel separately.** Pixels are a GPU texture; `meta` is a CPU-side object. A shader can only output pixels, so anything about pixel content (palette, histogram) comes from an `analyze` step: render a small copy (~128 px), `readPixels` it, compute in JS.
 - **`analyze()` → steps:** the engine passes its result to every step of the block as `analysis`; a GPU step turns it into uniforms in `uniforms()`. Example: Palette snap's `analyze` returns the k-means colors, and its shader gets them as uniforms. `width` / `height` are there for values that depend on the image size, such as Bayer's cell size in pixels.
 - **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image after the size blocks so far → `ORIGINAL`, palette → `PALETTE*`.
+- **`INPUT`, for built-in effects with several steps:** `PREV` is the previous *step's* output, so after a blur the sharp picture would be gone. A step that declares `uniform sampler2D INPUT` gets the picture itself: what the block received or, after a step that changed the size, what that step made of it. `blockInput` is the size the block received. Not part of the SIP shading language, because custom shaders have one step.
 - A Custom shader block is an Effect with one GPU step and no `analyze`.
 
 ### Size blocks *(decided 2026-12-25)*
@@ -208,7 +209,7 @@ Blocks that change the size of the picture, or which part of the source it shows
 - **`ORIGINAL` goes through the same size blocks, but no other effects.** Shaders look positions up as a fraction of the size (`UV`), so after a crop the untouched source would no longer line up with the picture. After a downscale it would line up, but reading it at the small size would skip most of its pixels.
 - **The saved PNG has the size the last block leaves.** The preview shows it as large as before the resize, with sharp pixels.
 - Two exceptions to "sizes are relative": Downscale sets the pixel count itself, which is what makes a preset look alike on small and large images. Crop / extend can use pixels, for exact sizes such as a 2 px border around pixel art.
-- **Sticker outline** (a border around the visible shape, for images with transparency) can add room for its border, which counts as an extend.
+- **Sticker outline** (a border around the visible shape, for images with transparency) can add room for its border, which counts as an extend. The thickness is measured on the image before the room is added.
 
 ### Effect params *(decided 2026-12-25)*
 Each param is described once, and its control, default value and TypeScript type all follow from that (`src/pipeline/params.ts`). Presets store only the values, by name.
@@ -326,3 +327,4 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-25 — Every frame is capped at 2048 px, also after Upscale and Extend — keeps the one size rule; cost: a photo that is already 2048 px can only be extended after a crop or downscale. How to tell the user is designed later.
 - 2026-12-25 — `ORIGINAL` goes through the same size blocks as the picture, but no other effects — it always lines up and has the same size, so effects and custom shaders need no correction; cost: detail lost in a downscale is lost in `ORIGINAL` too.
 - 2026-12-25 — Two outline effects: Sticker outline (a border around the shape) and Edge lines (Sobel, lines inside the picture) — they look completely different; "Outline" alone was ambiguous.
+- 2026-12-25 — Steps of a built-in effect can read `INPUT`, the picture their block started with — Edge lines and Sticker outline draw on the picture after steps that replaced it.

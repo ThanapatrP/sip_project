@@ -9,7 +9,7 @@ const defaults = defaultParams(cropExtend.params)
 function sizeFor(params: Partial<typeof defaults>) {
   if (step.kind !== 'gpu' || !step.pass.size) throw new Error('expected a size step')
   const input = { width: 1000, height: 500 }
-  return step.pass.size({ params: { ...defaults, ...params }, analysis: undefined, input })
+  return step.pass.size({ params: { ...defaults, ...params }, analysis: undefined, input, blockInput: input })
 }
 
 describe('crop / extend settings', () => {
@@ -35,7 +35,7 @@ describe('crop / extend settings', () => {
     const { uniforms } = fillStep.pass
     const size = { width: 10, height: 10 }
     const isFilling = (params: Partial<typeof defaults>) =>
-      uniforms({ params: { ...defaults, ...params }, analysis: undefined, input: size, ...size }).u_fillTransparent
+      uniforms({ params: { ...defaults, ...params }, analysis: undefined, input: size, blockInput: size, ...size }).u_fillTransparent
     expect(isFilling({ fill: 'color', fillTransparent: true })).toBe(true)
     expect(isFilling({ fill: 'color' })).toBe(false)
     expect(isFilling({ fill: 'transparent', fillTransparent: true })).toBe(false)

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { defaultParams } from '../pipeline/params'
 import { EFFECTS, findEffect } from './registry'
 
+const SIZE = { width: 200, height: 100 }
+
 describe('effect registry', () => {
   it('has no two effects with the same id', () => {
     const ids = EFFECTS.map((e) => e.id)
@@ -62,7 +64,7 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     for (const step of effect.steps) {
       if (step.kind !== 'gpu' || !step.pass.size) continue
       for (const input of inputs) {
-        const size = step.pass.size({ params: defaultParams(effect.params), analysis: undefined, input })
+        const size = step.pass.size({ params: defaultParams(effect.params), analysis: undefined, input, blockInput: input })
         for (const side of [size.width, size.height]) {
           expect(Number.isInteger(side)).toBe(true)
           expect(side).toBeGreaterThanOrEqual(1)
@@ -78,7 +80,7 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     for (const step of effect.steps) {
       if (step.kind !== 'gpu') continue
       const { fragment, uniforms } = step.pass
-      const values = uniforms({ params, analysis: undefined, input: { width: 200, height: 100 }, width: 200, height: 100 })
+      const values = uniforms({ params, analysis: undefined, input: SIZE, blockInput: SIZE, ...SIZE })
       for (const name of Object.keys(values)) {
         expect(fragment).toMatch(new RegExp(`\\buniform\\s+\\w+\\s+${name}\\b`))
       }
