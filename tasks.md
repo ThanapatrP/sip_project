@@ -118,6 +118,7 @@ Web is the main platform. Desktop starts only once the web version is online and
 
 ## Not scheduled yet
 
+- Image param: an effect setting where you pick an image, such as a paper texture, a custom halftone dot or a reference image for the palette. Start with images shipped with the app and saved in presets by name; the user's own images come after that. **(decide)** how presets store those: embedded, they make a preset file large and too big for a link
 - Share links (URL hash or database, still open)
 - JSONC preset export with generated comments
 - GIF, then video

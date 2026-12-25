@@ -46,37 +46,58 @@ export function workingSize(width: number, height: number, max = MAX_WORKING_SIZ
 }
 
 export async function decodeImage(file: File): Promise<SourceImage> {
-  let full: ImageBitmap
-  try {
-    full = await createImageBitmap(file, {
-      // Frames use straight alpha (context.md → Pixel conventions), so ask
-      // the browser not to multiply the colors by alpha while decoding.
-      premultiplyAlpha: 'none',
-      // Apply the EXIF rotation, so phone photos aren't sideways.
-      imageOrientation: 'from-image',
-    })
-  } catch {
-    throw new Error(`Couldn't read "${file.name}". The file may be damaged.`)
-  }
+  // Frames use straight alpha (context.md → Pixel conventions), but shrinking
+  // blends neighboring pixels, and that is only right on premultiplied colors,
+  // where a pixel counts as much as it is visible. Blended straight, the hidden
+  // color of transparent pixels leaks into the edges of a cut-out as a dark or
+  // tinted fringe. The browser blends in whatever form the image was *decoded*
+  // to, so it has to be decoded premultiplied; asking for it later is too late.
+  //
+  // JPEGs have no transparency, so they skip all this.
+  const canBeTransparent = file.type !== 'image/jpeg'
+  const alpha = canBeTransparent ? 'premultiply' : 'none'
 
   // The real size is only known after decoding, so shrinking is a second step.
+  const full = await decode(file, alpha)
   const { width, height } = full
   const target = workingSize(width, height)
   if (target.width === width && target.height === height) {
-    return { name: file.name, width, height, bitmap: full }
+    if (!canBeTransparent) return { name: file.name, width, height, bitmap: full }
+    // No shrinking needed. Premultiplying rounds the colors of see-through
+    // pixels, so decode again to get the file's exact ones. That's quick at this size.
+    full.close()
+    return { name: file.name, width, height, bitmap: await decode(file, 'none') }
   }
 
+  let small: ImageBitmap
   try {
-    const bitmap = await createImageBitmap(full, {
+    small = await createImageBitmap(full, {
       resizeWidth: target.width,
       resizeHeight: target.height,
       resizeQuality: 'high',
-      premultiplyAlpha: 'none',
+      premultiplyAlpha: alpha,
     })
-    return { name: file.name, width, height, bitmap }
   } finally {
     // The full-size decode is only needed to make the smaller copy. A 6000 ×
     // 4000 photo is ~96 MB decoded, so free it now instead of waiting for GC.
     full.close()
+  }
+  if (!canBeTransparent) return { name: file.name, width, height, bitmap: small }
+
+  try {
+    // Back to straight alpha. Nearly invisible pixels lose some color precision here.
+    const bitmap = await createImageBitmap(small, { premultiplyAlpha: 'none' })
+    return { name: file.name, width, height, bitmap }
+  } finally {
+    small.close()
+  }
+}
+
+async function decode(file: File, premultiplyAlpha: PremultiplyAlpha): Promise<ImageBitmap> {
+  try {
+    // from-image: apply the EXIF rotation, so phone photos aren't sideways.
+    return await createImageBitmap(file, { premultiplyAlpha, imageOrientation: 'from-image' })
+  } catch {
+    throw new Error(`Couldn't read "${file.name}". The file may be damaged.`)
   }
 }
