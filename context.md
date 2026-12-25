@@ -167,12 +167,12 @@ interface Frame {
   meta: { palette?: Palette /* later: histogram, average color, ... */ };
 }
 
-// P = the effect's params, A = what its analyze() returns
-interface Effect<P, A = undefined> {
-  id: string; version: number;
-  params: ParamSchema<P>;                              // drives the UI
-  analyze?(input: ImageSample, params: P): A | Promise<A>;  // optional whole-image step, cached
-  steps: Step<P, A>[];                                 // one or more, run in order
+// S = the effect's param schema, P = the param values that follow from it, A = what analyze() returns
+interface Effect<S, A = undefined> {
+  id: string; name: string; version: number;
+  params: S;                                           // drives the UI, defaults and types
+  analyze?(input: ImageSample, params: ParamValues<S>): A | Promise<A>;  // optional whole-image step, cached
+  steps: Step<ParamValues<S>, A>[];                    // one or more, run in order
 }
 
 type Step<P, A> =
@@ -192,6 +192,18 @@ draw(frame);                                           // only the last frame re
 - **`analyze()` → steps:** the engine passes its result to every step of the block as `analysis`; a GPU step turns it into uniforms in `uniforms()`. Example: Palette snap's `analyze` returns the k-means colors, and its shader gets them as uniforms. `width` / `height` are there for values that depend on the image size, such as Bayer's cell size in pixels.
 - **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image → `ORIGINAL`, palette → `PALETTE*`.
 - A Custom shader block is an Effect with one GPU step and no `analyze`.
+
+### Effect params *(decided 2026-12-25)*
+Each param is described once, and its control, default value and TypeScript type all follow from that (`src/pipeline/params.ts`). Presets store only the values, by name.
+
+| Type | Control | Value in presets |
+|---|---|---|
+| `float`, `int` | slider (`min`, `max`, optional `step`) | number |
+| `bool` | checkbox | `true` / `false` |
+| `color` | color picker | `[r, g, b]`, sRGB 0–1 |
+| `select` | dropdown | one of its `options` (built-in effects only: `sip_pass` has no hint for it) |
+
+Plain vector inputs come with custom shaders (Phase 5).
 
 ### Pixel conventions *(decided 2026-12-24)*
 - **Color: sRGB.** Frames hold sRGB-encoded values, the same values the image file stores. Textures use internal format `RGBA8`, **not** `SRGB8_ALPHA8`, which would convert to linear when sampled. Effects that need linear light or OKLab convert explicitly (`srgb_to_linear`, `srgb_to_oklab`). Accepted side effect: blurring and averaging in sRGB come out slightly darker than physically correct. That's fine for stylized output.
@@ -284,3 +296,4 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-24 — Bayer dither cell size is relative to the image (min 1 px at preview size) — preview matches export and it follows the "sizes are relative" rule; cost: no true 1-pixel dithering in full-size exports.
 - 2026-12-24 — Straight (non-premultiplied) alpha in frames — color effects, `ImageData`, PNG and CPU steps all use straight alpha; only effects that mix neighboring pixels premultiply internally, and the display shader premultiplies for the canvas.
 - 2026-12-25 — Steps receive the `analyze()` result as `analysis`, next to `params`; a GPU step sets its uniforms with a `uniforms()` function — settled with the types (task 2.2) instead of in Phase 3, so adding an effect that analyzes its input doesn't change the engine.
+- 2026-12-25 — Effect params: `float`, `int`, `bool`, `color` and `select`, described once per param — the control, default and TypeScript type come from one place, so they can't disagree.

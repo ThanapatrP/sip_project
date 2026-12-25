@@ -6,8 +6,11 @@ import { hexToRgb, type RGB } from './rgb'
  */
 export const MAX_PALETTE = 32
 
+/** sRGB colors, at most MAX_PALETTE. */
+export type Palette = readonly RGB[]
+
 /** The 16 colors of the PICO-8 palette. Hardcoded test palette for task 1.7. */
-export const PICO8: readonly RGB[] = [
+export const PICO8: Palette = [
   '#000000', '#1D2B53', '#7E2553', '#008751',
   '#AB5236', '#5F574F', '#C2C3C7', '#FFF1E8',
   '#FF004D', '#FFA300', '#FFEC27', '#00E436',
