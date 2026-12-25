@@ -2,19 +2,19 @@
 // with it. React creates it, calls setImage()/draw() when something changes,
 // and calls dispose() on cleanup; it never touches GL itself.
 //
-// For now (task 1.7) it draws the image through one hardcoded effect, Bayer
-// dithering, straight to the canvas. Phase 2 replaces this with the block
-// pipeline.
+// For now it draws the image through one hardcoded effect, Bayer dithering
+// (glsl/bayer.ts), or unchanged (glsl/display.ts), straight to the canvas.
+// Phase 2 replaces this with the block pipeline.
 //
-// The shader (glsl/bayer.ts) does the two conversions that belong to the
-// final draw, and only there:
+// Both shaders do the two conversions that belong to the final draw, and
+// only there:
 //  1. The Y flip. gl_FragCoord counts canvas rows from the *bottom*; our
 //     textures store the image's *top* row first (context.md → Pixel
 //     conventions). So canvas row y reads texture row (height - 1 - y).
 //     If images ever show upside down, that is the place to look.
 //  2. Premultiplying. Our pixels are straight alpha; the canvas expects
 //     premultiplied, so rgb is multiplied by alpha on the way out.
-// It reads pixels with texelFetch (one exact texel, no blending of
+// They read pixels with texelFetch (one exact texel, no blending of
 // neighbors), which works because the canvas is exactly the texture's size;
 // CSS does all the on-screen scaling.
 
@@ -25,6 +25,7 @@ import { bayerThresholds } from '../dither/bayer'
 import { createContext } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
 import { BAYER_FRAGMENT_SHADER, MAX_BAYER } from './glsl/bayer'
+import { DISPLAY_FRAGMENT_SHADER } from './glsl/display'
 import { createProgram } from './shader'
 
 export interface DitherSettings {
@@ -55,8 +56,9 @@ type UniformName = (typeof UNIFORMS)[number]
 
 export class Renderer {
   private readonly gl: WebGL2RenderingContext
-  private readonly program: WebGLProgram
-  // Where each uniform lives in the linked program. Looked up once: the
+  private readonly ditherProgram: WebGLProgram
+  private readonly displayProgram: WebGLProgram
+  // Where each uniform lives in the linked dither program. Looked up once: the
   // lookup is a string search, too slow to repeat on every draw.
   private readonly uniforms: Record<UniformName, WebGLUniformLocation | null>
   private texture: WebGLTexture | null = null
@@ -71,16 +73,19 @@ export class Renderer {
   /** Throws GLUnavailableError or ShaderError if the GPU can't be set up. */
   constructor(canvas: HTMLCanvasElement) {
     const gl = (this.gl = createContext(canvas))
-    this.program = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: BAYER_FRAGMENT_SHADER })
+    this.ditherProgram = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: BAYER_FRAGMENT_SHADER })
+    this.displayProgram = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: DISPLAY_FRAGMENT_SHADER })
     this.uniforms = Object.fromEntries(
-      UNIFORMS.map((name) => [name, gl.getUniformLocation(this.program, name)]),
+      UNIFORMS.map((name) => [name, gl.getUniformLocation(this.ditherProgram, name)]),
     ) as Record<UniformName, WebGLUniformLocation | null>
 
     // A sampler uniform holds a texture *unit* number, not a texture: the
     // shader reads whatever texture is bound to that unit at draw time. We
-    // only use unit 0, so this is set once.
-    gl.useProgram(this.program)
+    // only use unit 0, so this is set once per program.
+    gl.useProgram(this.ditherProgram)
     gl.uniform1i(this.uniforms.u_image, 0)
+    gl.useProgram(this.displayProgram)
+    gl.uniform1i(gl.getUniformLocation(this.displayProgram, 'u_image'), 0)
 
     // Upload rules for our pixel conventions: no Y flip, no premultiplying.
     // ImageBitmaps ignore these two flags (their own createImageBitmap
@@ -120,11 +125,22 @@ export class Renderer {
 
   /** Draws the current image, dithered, to the canvas. Does nothing before setImage(). */
   draw(settings: DitherSettings) {
-    const gl = this.gl
     if (!this.texture) return
-    gl.useProgram(this.program)
+    this.gl.useProgram(this.ditherProgram)
     this.setDitherUniforms(settings)
+    this.drawFullscreen()
+  }
 
+  /** Draws the current image unchanged. Does nothing before setImage(). */
+  drawOriginal() {
+    if (!this.texture) return
+    this.gl.useProgram(this.displayProgram)
+    this.drawFullscreen()
+  }
+
+  /** Runs the current program once for every canvas pixel, with the image on texture unit 0. */
+  private drawFullscreen() {
+    const gl = this.gl
     // Map clip space (-1…1) onto the whole canvas. drawingBuffer* rather
     // than canvas.width/height: if the canvas is bigger than the GPU allows,
     // the browser silently makes the real buffer smaller, and these report
@@ -178,7 +194,8 @@ export class Renderer {
     const gl = this.gl
     if (this.texture) gl.deleteTexture(this.texture)
     this.texture = null
-    gl.deleteProgram(this.program)
+    gl.deleteProgram(this.ditherProgram)
+    gl.deleteProgram(this.displayProgram)
   }
 
   private setDitherUniforms({ palette, matrixSize, strength, cellSize }: DitherSettings) {

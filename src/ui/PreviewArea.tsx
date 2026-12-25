@@ -3,6 +3,7 @@ import { exportName } from '../image/exportName'
 import type { SourceImage } from '../image/sourceImage'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
 import { platform } from '../platform'
+import { Button, HoldButton } from './Button'
 import { ImageView, type ImageViewHandle } from './ImageView'
 import { usePanZoom } from './view/usePanZoom'
 
@@ -19,6 +20,7 @@ interface Props {
 export function PreviewArea({ image, error, isDragging, strength, onOpenClick }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageViewRef = useRef<ImageViewHandle>(null)
+  const [showOriginal, setShowOriginal] = useState(false)
   // Remembers which image it belongs to, so it disappears when another one is opened.
   const [saveError, setSaveError] = useState<{ image: SourceImage; message: string } | null>(null)
   const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image)
@@ -57,6 +59,13 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
                 {Math.round(view.scale * 100)}%
               </span>
             )}
+            <HoldButton
+              isHeld={showOriginal}
+              onHeldChange={setShowOriginal}
+              title="Hold to see the image without the effect"
+            >
+              Hold for original
+            </HoldButton>
             <Button onClick={fit} title="Center the image and fit it to the preview">
               Fit
             </Button>
@@ -75,6 +84,7 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
             image={image}
             view={view}
             strength={strength}
+            showOriginal={showOriginal}
             isPanning={isPanning}
             handlers={imageHandlers}
           />
@@ -102,18 +112,5 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
         )}
       </div>
     </div>
-  )
-}
-
-function Button({ onClick, title, children }: { onClick(): void; title?: string; children: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className="shrink-0 rounded-md bg-neutral-800 px-3 py-1.5 text-sm text-neutral-100 hover:bg-neutral-700 focus-visible:outline-2 focus-visible:outline-neutral-400"
-    >
-      {children}
-    </button>
   )
 }
