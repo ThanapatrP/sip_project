@@ -50,8 +50,8 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 - [x] 2.13 Drag to reorder with dnd-kit
 
 ### Presets
-- [ ] 2.14 Convert the pipeline to preset JSON and back, with tests
-- [ ] 2.15 Save and open a preset file; show a clear error if it is invalid
+- [x] 2.14 Convert the pipeline to preset JSON and back, with tests
+- [x] 2.15 Save and open a preset file; show a clear error if it is invalid
 - [x] 2.16 **(decide)** Export size: the editing size, max 2048 px. Larger images are scaled down, and the PNG is exactly what the editor shows (works since 1.9)
 
 Not in this phase: CPU steps. Only the type exists until an effect needs one.

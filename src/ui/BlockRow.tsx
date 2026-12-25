@@ -13,7 +13,7 @@ export function BlockRow({ block, isSelected }: Props) {
   const selectBlock = usePipeline((s) => s.selectBlock)
   const removeBlock = usePipeline((s) => s.removeBlock)
   const setEnabled = usePipeline((s) => s.setEnabled)
-  const { name } = block.effect
+  const name = block.name ?? block.effect.name
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
     id: block.id,
   })
@@ -50,6 +50,7 @@ export function BlockRow({ block, isSelected }: Props) {
       <button
         type="button"
         aria-current={isSelected}
+        title={block.note}
         onClick={() => selectBlock(block.id)}
         className={`min-w-0 flex-1 truncate rounded-md py-2 pl-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 ${block.enabled ? 'text-neutral-200' : 'text-neutral-500'}`}
       >
