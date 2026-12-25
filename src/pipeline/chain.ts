@@ -19,11 +19,23 @@ export interface ChainHost<F> {
   release(image: F): void
 }
 
+/** A block that has run, and what came out. */
+interface CacheEntry<F> {
+  readonly block: Block
+  readonly output: F
+}
+
 export class BlockChain<F> {
   private readonly host: ChainHost<F>
   /** The number of the newest run. A run with a lower number is outdated. */
   private latest = 0
-  /** What the last finished run returned, unless that was the source itself. */
+  private source: F | null = null
+  /**
+   * The output of every block that has run, in pipeline order. Entry 0 ran on
+   * the source, and every other entry on the output of the one before it.
+   */
+  private cache: CacheEntry<F>[] = []
+  /** What the last finished run returned, unless that was the source itself. Usually also the last cache entry. */
   private result: F | null = null
 
   constructor(host: ChainHost<F>) {
@@ -35,6 +47,9 @@ export class BlockChain<F> {
    * `source` itself if there are none. The result belongs to the chain: it
    * stays valid until a later run finishes, or until reset().
    *
+   * Blocks before the first change are not run again: their output is still in
+   * the cache. Everything after it has to be, because its input changed.
+   *
    * Runs can overlap, because a block may have to wait (for a Worker, say)
    * while the user keeps dragging a slider. Without care, an old run could
    * finish last and replace the newer result. So every run gets a number, and
@@ -43,29 +58,36 @@ export class BlockChain<F> {
   async run(source: F, blocks: readonly Block[]): Promise<F | null> {
     const id = ++this.latest
     const isCurrent = () => id === this.latest
-    let image = source
-    // Frees an image between two blocks. The source isn't ours to free.
-    const release = (used: F) => {
-      if (used !== source) this.host.release(used)
-    }
+    if (source !== this.source) this.dropCacheFrom(0)
+    this.source = source
 
-    for (const block of blocks) {
-      if (!block.enabled) continue
+    const enabled = blocks.filter((block) => block.enabled)
+    let unchanged = 0
+    while (
+      unchanged < Math.min(enabled.length, this.cache.length) &&
+      givesSameOutput(enabled[unchanged], this.cache[unchanged].block)
+    ) {
+      unchanged++
+    }
+    this.dropCacheFrom(unchanged)
+
+    let image = this.cache.at(-1)?.output ?? source
+    for (const block of enabled.slice(unchanged)) {
       let output: F | null
       try {
         output = await this.host.run(block, image, isCurrent)
       } catch (e) {
-        release(image)
         // Nobody is waiting for an outdated run, so its errors don't matter either.
         if (!isCurrent()) return null
         throw e
       }
-      release(image)
       if (!output) return null
+      // A newer run has already changed the cache, so this output has no place in it.
       if (!isCurrent()) {
         this.host.release(output)
         return null
       }
+      this.cache.push({ block, output })
       image = output
     }
 
@@ -73,14 +95,33 @@ export class BlockChain<F> {
     return image
   }
 
-  /** Stops the current run and frees the result. Call it when the source image changes. */
+  /** Stops the current run and frees everything. Call it before freeing the source image. */
   reset() {
     this.latest++
+    this.dropCacheFrom(0)
     this.replaceResult(null)
+    this.source = null
+  }
+
+  private dropCacheFrom(index: number) {
+    for (const { output } of this.cache.splice(index)) {
+      // The last result is still on screen, so it has to outlive its cache entry.
+      if (output !== this.result) this.host.release(output)
+    }
   }
 
   private replaceResult(next: F | null) {
-    if (this.result !== null) this.host.release(this.result)
+    const previous = this.result
     this.result = next
+    if (previous === null || previous === next) return
+    if (!this.cache.some(({ output }) => output === previous)) this.host.release(previous)
   }
+}
+
+/**
+ * Whether two blocks turn the same input into the same output. An edit always
+ * makes a new params object (block.ts), so comparing the objects is enough.
+ */
+function givesSameOutput(a: Block, b: Block): boolean {
+  return a.effect === b.effect && a.params === b.params
 }

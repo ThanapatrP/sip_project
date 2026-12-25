@@ -40,7 +40,7 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 - [x] 2.4 Run a list of blocks in order with async `run()`; discard results from outdated runs
 - [x] 2.5 Support several GPU steps inside one block
 - [x] 2.6 Texture pool keyed by size
-- [ ] 2.7 Cache each block's output; re-run only from the changed block onward
+- [x] 2.7 Cache each block's output; re-run only from the changed block onward
 
 ### Block list
 - [ ] 2.9 Zustand store for the block list and params

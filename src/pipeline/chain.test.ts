@@ -9,6 +9,8 @@ interface FakeImage {
   readonly text: string
 }
 
+// Every call makes a new params object, like an edit does, so the cache sees two
+// calls as different blocks even if the id is the same.
 const block = (id: string, enabled = true): Block => ({ ...createBlock(invert), id, enabled })
 
 /** A host that records what happens. Blocks named in `slow` wait until `finish(name)`. */
@@ -80,7 +82,7 @@ describe('BlockChain', () => {
     const chain = new BlockChain(host)
     const good = await chain.run(source, [block('a')])
     await expect(chain.run(source, [block('b'), block('broken')])).rejects.toThrow('broken block')
-    expect([...live]).toEqual([good])
+    expect(live).toContain(good)
   })
 
   it('frees everything on reset, and stops the current run', async () => {
@@ -92,5 +94,83 @@ describe('BlockChain', () => {
     finish('slow')
     expect(await running).toBeNull()
     expect(live.size).toBe(0)
+  })
+
+  describe('cache', () => {
+    const [a, b, c] = [block('a'), block('b'), block('c')]
+
+    it('runs nothing when nothing changed', async () => {
+      const { host, ran } = fakeHost()
+      const chain = new BlockChain(host)
+      const first = await chain.run(source, [a, b, c])
+      expect(await chain.run(source, [a, b, c])).toBe(first)
+      expect(ran).toEqual(['a', 'b', 'c'])
+    })
+
+    it.each([
+      { change: 'editing the last block', next: [a, b, block('c2')], runs: ['c2'] },
+      { change: 'editing the middle block', next: [a, block('b2'), c], runs: ['b2', 'c'] },
+      { change: 'editing the first block', next: [block('a2'), b, c], runs: ['a2', 'b', 'c'] },
+      { change: 'adding a block at the end', next: [a, b, c, block('d')], runs: ['d'] },
+      { change: 'removing the last block', next: [a, b], runs: [] },
+      { change: 'removing the middle block', next: [a, c], runs: ['c'] },
+      { change: 'turning the middle block off', next: [a, { ...b, enabled: false }, c], runs: ['c'] },
+      { change: 'swapping the last two', next: [a, c, b], runs: ['c', 'b'] },
+      { change: 'removing everything', next: [], runs: [] },
+    ])('$change re-runs only $runs', async ({ next, runs }) => {
+      const { host, live, ran } = fakeHost()
+      const chain = new BlockChain(host)
+      await chain.run(source, [a, b, c])
+      ran.length = 0
+
+      const result = await chain.run(source, next)
+      expect(ran).toEqual(runs)
+      const names = next.filter((x) => x.enabled).map((x) => x.id)
+      expect(result!.text).toBe(['src', ...names].join('>'))
+      // One image per block that is on, and nothing left over from before.
+      expect(live.size).toBe(names.length)
+    })
+
+    it('starts over for another source image', async () => {
+      const { host, live } = fakeHost()
+      const chain = new BlockChain(host)
+      await chain.run(source, [a, b])
+      expect(await chain.run({ text: 'other' }, [a, b])).toEqual({ text: 'other>a>b' })
+      expect(live.size).toBe(2)
+    })
+
+    it('keeps the last result alive while a new run is waiting', async () => {
+      const { host, live, finish } = fakeHost(['slow'])
+      const chain = new BlockChain(host)
+      const shown = await chain.run(source, [a, b])
+      const running = chain.run(source, [block('slow')])
+      expect(live).toContain(shown)
+      finish('slow')
+      const next = await running
+      expect([...live]).toEqual([next])
+    })
+
+    it('keeps the blocks before a failing one', async () => {
+      const { host, ran } = fakeHost()
+      const chain = new BlockChain(host)
+      await expect(chain.run(source, [a, block('broken')])).rejects.toThrow()
+      ran.length = 0
+      await chain.run(source, [a, b])
+      expect(ran).toEqual(['b'])
+    })
+
+    it('stays correct when many runs overlap', async () => {
+      const { host, live, finish } = fakeHost(['slow'])
+      const chain = new BlockChain(host)
+      const slow = block('slow')
+      const outdated = chain.run(source, [a, slow, b])
+      await Promise.resolve() // lets it get past a, into slow
+      const result = await chain.run(source, [a, c])
+      finish('slow')
+      expect(await outdated).toBeNull()
+      expect(result).toEqual({ text: 'src>a>c' })
+      expect(live.size).toBe(2)
+      expect(await chain.run(source, [a, c])).toBe(result)
+    })
   })
 })
