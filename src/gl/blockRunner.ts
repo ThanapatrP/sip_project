@@ -3,6 +3,7 @@
 
 import type { Block } from '../pipeline/block'
 import type { ChainHost } from '../pipeline/chain'
+import type { AnyEffect } from '../pipeline/effect'
 import type { Frame } from '../pipeline/frame'
 import { EffectProgram } from './effectProgram'
 import { createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
@@ -31,13 +32,35 @@ export class BlockRunner implements ChainHost<GLFrame> {
     this.original = texture
   }
 
-  /** Runs only the block's first step, until task 2.5. Throws a ShaderError if it doesn't compile. */
-  async run({ effect, params }: Block, input: GLFrame): Promise<GLFrame> {
+  /**
+   * Runs the block's steps in order. Within a block, PREV means the previous
+   * *step's* output, and only the first step sees the block's own input. So a
+   * blur can be two cheap steps (rows, then columns) instead of one slow one.
+   * Throws a ShaderError if a step doesn't compile.
+   */
+  async run(block: Block, input: GLFrame): Promise<GLFrame> {
+    const { effect } = block
+    // No effect needs this yet (task 3.5).
+    if (effect.analyze) throw new Error(`"${effect.name}" needs analyze(), which the engine can't run yet.`)
+
+    let frame = input
+    for (const step of effect.steps) {
+      const prev = frame
+      try {
+        frame = this.runStep(block, step, prev)
+      } finally {
+        // Nobody else sees the images between two steps. Free them even if a step fails.
+        if (prev !== input) this.release(prev)
+      }
+    }
+    return frame
+  }
+
+  private runStep({ effect, params }: Block, step: AnyEffect['steps'][number], input: GLFrame): GLFrame {
     const { gl } = this
     const { width, height } = input
-    const [step] = effect.steps
-    // No effect needs these yet (context.md → CPU steps, and task 3.5).
-    if (step.kind !== 'gpu' || effect.analyze) throw new Error(`The engine can't run "${effect.name}" yet.`)
+    // No effect needs this yet (context.md → CPU steps).
+    if (step.kind === 'cpu') throw new Error(`"${effect.name}" has a CPU step, which the engine can't run yet.`)
 
     // Everything that can fail comes before creating the output, so there is
     // never a half-finished texture to clean up.
