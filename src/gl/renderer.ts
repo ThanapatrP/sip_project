@@ -2,19 +2,21 @@
 // with it. React creates it, calls setImage()/draw() when something changes,
 // and calls dispose() on cleanup; it never touches GL itself.
 //
-// For now it draws the image through one hardcoded effect, Bayer dithering
-// (glsl/bayer.ts), or unchanged (glsl/display.ts), straight to the canvas.
-// Phase 2 replaces this with the block pipeline.
+// Showing a result takes two passes:
+//  1. The effect pass draws image → output, a texture of the same size. For now
+//     that is one hardcoded effect, Bayer dithering (glsl/bayer.ts); tasks 2.8
+//     and 2.4 replace it with a list of blocks, each drawing into its own texture.
+//  2. The display pass draws a texture → canvas (glsl/display.ts). Showing the
+//     original is this pass alone, on the image itself.
 //
-// Both shaders do the two conversions that belong to the final draw, and
-// only there:
+// Two conversions belong to the display pass, and happen only there:
 //  1. The Y flip. gl_FragCoord counts canvas rows from the *bottom*; our
 //     textures store the image's *top* row first (context.md → Pixel
 //     conventions). So canvas row y reads texture row (height - 1 - y).
 //     If images ever show upside down, that is the place to look.
 //  2. Premultiplying. Our pixels are straight alpha; the canvas expects
 //     premultiplied, so rgb is multiplied by alpha on the way out.
-// They read pixels with texelFetch (one exact texel, no blending of
+// It reads pixels with texelFetch (one exact texel, no blending of
 // neighbors), which works because the canvas is exactly the texture's size;
 // CSS does all the on-screen scaling.
 
@@ -24,9 +26,10 @@ import type { RGB } from '../color/rgb'
 import { bayerThresholds } from '../dither/bayer'
 import { createContext } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
-import { BAYER_FRAGMENT_SHADER, MAX_BAYER } from './glsl/bayer'
+import { BAYER_EFFECT, MAX_BAYER } from './glsl/bayer'
 import { DISPLAY_FRAGMENT_SHADER } from './glsl/display'
-import { createProgram } from './shader'
+import { createFrameTexture, createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
+import { createEffectProgram, createProgram } from './shader'
 
 export interface DitherSettings {
   /** Up to MAX_PALETTE sRGB colors. */
@@ -42,8 +45,10 @@ export interface DitherSettings {
   cellSize: number
 }
 
+// The dither pass's uniforms. PREV is the only built-in it uses that has to be
+// set; the engine will set the others once effects need them (task 2.8).
 const UNIFORMS = [
-  'u_image',
+  'PREV',
   'u_palette',
   'u_paletteOklab',
   'u_paletteSize',
@@ -61,8 +66,9 @@ export class Renderer {
   // Where each uniform lives in the linked dither program. Looked up once: the
   // lookup is a string search, too slow to repeat on every draw.
   private readonly uniforms: Record<UniformName, WebGLUniformLocation | null>
-  private texture: WebGLTexture | null = null
-  private textureSize = { width: 0, height: 0 }
+  private image: WebGLTexture | null = null
+  /** The effect's result, the same size as the image. */
+  private output: RenderTarget | null = null
 
   // Reused upload buffers: GLSL arrays have a fixed size, so these always
   // hold the full MAX_* length, with only the first entries in use.
@@ -73,7 +79,7 @@ export class Renderer {
   /** Throws GLUnavailableError or ShaderError if the GPU can't be set up. */
   constructor(canvas: HTMLCanvasElement) {
     const gl = (this.gl = createContext(canvas))
-    this.ditherProgram = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: BAYER_FRAGMENT_SHADER })
+    this.ditherProgram = createEffectProgram(gl, BAYER_EFFECT)
     this.displayProgram = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: DISPLAY_FRAGMENT_SHADER })
     this.uniforms = Object.fromEntries(
       UNIFORMS.map((name) => [name, gl.getUniformLocation(this.ditherProgram, name)]),
@@ -83,7 +89,7 @@ export class Renderer {
     // shader reads whatever texture is bound to that unit at draw time. We
     // only use unit 0, so this is set once per program.
     gl.useProgram(this.ditherProgram)
-    gl.uniform1i(this.uniforms.u_image, 0)
+    gl.uniform1i(this.uniforms.PREV, 0)
     gl.useProgram(this.displayProgram)
     gl.uniform1i(gl.getUniformLocation(this.displayProgram, 'u_image'), 0)
 
@@ -102,52 +108,57 @@ export class Renderer {
    */
   setImage(bitmap: ImageBitmap) {
     const gl = this.gl
-    if (this.texture) gl.deleteTexture(this.texture)
+    const { width, height } = bitmap
+    this.deleteTextures()
 
-    const texture = (this.texture = gl.createTexture())
-    gl.bindTexture(gl.TEXTURE_2D, texture)
-    // texStorage2D reserves fixed-size storage once ("immutable" texture):
-    // 1 level (no mipmaps, the smaller copies used when shrinking a texture;
-    // we never shrink on the GPU), RGBA8 = 8-bit sRGB values. Not
-    // SRGB8_ALPHA8, which would convert to linear when read.
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, bitmap.width, bitmap.height)
+    this.image = createFrameTexture(gl, width, height)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
-    // NEAREST: never blend neighboring texels (straight alpha would get dark
-    // fringes). CLAMP_TO_EDGE: reads past the border repeat the edge pixel.
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-
-    this.textureSize = { width: bitmap.width, height: bitmap.height }
-    this.resize(bitmap.width, bitmap.height)
+    this.output = createRenderTarget(gl, width, height)
+    this.resize(width, height)
   }
 
   /** Draws the current image, dithered, to the canvas. Does nothing before setImage(). */
   draw(settings: DitherSettings) {
-    if (!this.texture) return
-    this.gl.useProgram(this.ditherProgram)
-    this.setDitherUniforms(settings)
-    this.drawFullscreen()
+    if (!this.image || !this.output) return
+    this.runDither(this.image, this.output, settings)
+    this.display(this.output.texture)
   }
 
   /** Draws the current image unchanged. Does nothing before setImage(). */
   drawOriginal() {
-    if (!this.texture) return
-    this.gl.useProgram(this.displayProgram)
-    this.drawFullscreen()
+    if (!this.image) return
+    this.display(this.image)
   }
 
-  /** Runs the current program once for every canvas pixel, with the image on texture unit 0. */
-  private drawFullscreen() {
+  /** The effect pass: draws `input`, dithered, into `output`. */
+  private runDither(input: WebGLTexture, output: RenderTarget, settings: DitherSettings) {
     const gl = this.gl
-    // Map clip space (-1…1) onto the whole canvas. drawingBuffer* rather
-    // than canvas.width/height: if the canvas is bigger than the GPU allows,
-    // the browser silently makes the real buffer smaller, and these report
-    // the size it actually got.
+    gl.useProgram(this.ditherProgram)
+    this.setDitherUniforms(settings, output)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, output.framebuffer)
+    // The viewport maps clip space (-1…1) onto the output's pixels. It isn't
+    // part of the framebuffer, so every pass sets its own.
+    gl.viewport(0, 0, output.width, output.height)
+    this.drawFullscreen(input)
+  }
+
+  /** The display pass: draws `texture` to the canvas. */
+  private display(texture: WebGLTexture) {
+    const gl = this.gl
+    gl.useProgram(this.displayProgram)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null) // null = the canvas
+    // drawingBuffer* rather than canvas.width/height: if the canvas is bigger
+    // than the GPU allows, the browser silently makes the real buffer smaller,
+    // and these report the size it actually got.
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+    this.drawFullscreen(texture)
+  }
+
+  /** Runs the current program once for every output pixel, with `input` on texture unit 0. */
+  private drawFullscreen(input: WebGLTexture) {
+    const gl = this.gl
     gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, this.texture)
+    gl.bindTexture(gl.TEXTURE_2D, input)
     // Three vertices, no vertex buffer: the vertex shader computes the corners from gl_VertexID.
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
@@ -191,14 +202,19 @@ export class Renderer {
    * remount can build a new Renderer on it (see context.ts).
    */
   dispose() {
-    const gl = this.gl
-    if (this.texture) gl.deleteTexture(this.texture)
-    this.texture = null
-    gl.deleteProgram(this.ditherProgram)
-    gl.deleteProgram(this.displayProgram)
+    this.deleteTextures()
+    this.gl.deleteProgram(this.ditherProgram)
+    this.gl.deleteProgram(this.displayProgram)
   }
 
-  private setDitherUniforms({ palette, matrixSize, strength, cellSize }: DitherSettings) {
+  private deleteTextures() {
+    if (this.image) this.gl.deleteTexture(this.image)
+    if (this.output) deleteRenderTarget(this.gl, this.output)
+    this.image = null
+    this.output = null
+  }
+
+  private setDitherUniforms({ palette, matrixSize, strength, cellSize }: DitherSettings, output: RenderTarget) {
     const gl = this.gl
     const u = this.uniforms
 
@@ -219,7 +235,7 @@ export class Renderer {
     gl.uniform1i(u.u_bayerSize, size)
 
     gl.uniform1f(u.u_strength, strength)
-    const shorterSide = Math.min(this.textureSize.width, this.textureSize.height)
+    const shorterSide = Math.min(output.width, output.height)
     gl.uniform1f(u.u_cellPx, Math.max(1, Math.round(cellSize * shorterSide)))
   }
 

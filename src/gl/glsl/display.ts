@@ -1,6 +1,6 @@
-// The plain display shader: copies the texture to the canvas unchanged. Used to
-// show the original image (task 1.10). Phase 2 also uses it to show the last
-// block's output, so effects no longer need the two conversions below.
+// The display shader: copies a frame's texture to the canvas, unchanged apart
+// from the two conversions below. It is the last pass for everything shown, the
+// effect's result as well as the original image.
 
 export const DISPLAY_FRAGMENT_SHADER = /* glsl */ `#version 300 es
 precision highp float;
