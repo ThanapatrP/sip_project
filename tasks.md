@@ -21,7 +21,7 @@ Just usable. One image, one hardcoded shader, no blocks yet.
 - [x] 1.7 Apply the Bayer shader with a hardcoded palette
 - [x] 1.8 One slider that updates a uniform and redraws
 - [x] 1.9 Save the result as PNG
-- [ ] 1.10 Hold a button to see the original
+- [x] 1.10 Hold a button to see the original
 
 Watch out: React StrictMode mounts components twice in dev, so GL setup needs a matching cleanup.
 

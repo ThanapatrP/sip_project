@@ -19,6 +19,8 @@ interface Props {
   view: View | null
   /** Dither strength, see DitherSettings. */
   strength: number
+  /** Show the image without the effect. */
+  showOriginal: boolean
   isPanning: boolean
   handlers: {
     onPointerDown: PointerEventHandler<HTMLElement>
@@ -36,7 +38,7 @@ interface Props {
 // size. So the view, the zoom % and later the export all use one coordinate
 // system, the original image, and the browser stretches the working pixels
 // to fill it.
-export function ImageView({ ref, image, view, strength, isPanning, handlers }: Props) {
+export function ImageView({ ref, image, view, strength, showOriginal, isPanning, handlers }: Props) {
   const { bitmap } = image
   const rendererRef = useRef<Renderer | null>(null)
   const [setupError, setSetupError] = useState<unknown>(null)
@@ -81,8 +83,9 @@ export function ImageView({ ref, image, view, strength, isPanning, handlers }: P
   }, [bitmap])
 
   useEffect(() => {
-    rendererRef.current?.draw({ ...DITHER, strength })
-  }, [bitmap, strength])
+    if (showOriginal) rendererRef.current?.drawOriginal()
+    else rendererRef.current?.draw({ ...DITHER, strength })
+  }, [bitmap, strength, showOriginal])
 
   // The renderer stays private to this component; the Save button, which lives
   // in the parent, only gets this one function.
