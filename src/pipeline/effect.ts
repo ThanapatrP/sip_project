@@ -23,7 +23,14 @@ export interface Effect<S extends ParamSchema, A = undefined> {
    * Gets a small copy of the block's input, and the result is cached.
    */
   analyze?(input: ImageSample, params: ParamValues<S>): A | Promise<A>
-  /** One or more, run in order. Each gets the previous one's output as PREV. */
+  /**
+   * One or more, run in order. Each gets the previous one's output as PREV.
+   *
+   * A step that also needs the picture itself declares `uniform sampler2D INPUT`:
+   * what the block received or, after a step that changed the size, what that step
+   * made of it. For example: blur, find the edges, then draw them on INPUT. It
+   * isn't in the shared header, because custom shaders have only one step.
+   */
   readonly steps: readonly Step<ParamValues<S>, A>[]
 }
 
@@ -59,6 +66,11 @@ export interface ShaderPass<P, A> {
 export interface SizeContext<P, A> extends StepContext<P, A> {
   /** The size of PREV. */
   readonly input: Size
+  /**
+   * The size of what the block received. Differs from `input` after the block's
+   * own size step, and is the one to measure relative sizes on.
+   */
+  readonly blockInput: Size
 }
 
 /** `width` and `height` are the output's, for turning relative sizes into pixels. */

@@ -10,10 +10,13 @@ import { createEffectProgram } from './shader'
 // unit at draw time.
 const PREV_UNIT = 0
 const ORIGINAL_UNIT = 1
+const INPUT_UNIT = 2
 
 export interface Builtins {
   prev: WebGLTexture
   original: WebGLTexture
+  /** For effects that declare `uniform sampler2D INPUT` (pipeline/effect.ts). */
+  input: WebGLTexture
   /** Output size in pixels. */
   width: number
   height: number
@@ -47,10 +50,11 @@ export class EffectProgram {
     gl.useProgram(this.program)
     this.set('PREV', PREV_UNIT)
     this.set('ORIGINAL', ORIGINAL_UNIT)
+    this.set('INPUT', INPUT_UNIT)
   }
 
   /** Draws this pass into whatever framebuffer is bound. */
-  draw({ prev, original, width, height }: Builtins, uniforms: Uniforms) {
+  draw({ prev, original, input, width, height }: Builtins, uniforms: Uniforms) {
     const gl = this.gl
     gl.useProgram(this.program)
     // The effect's own values go first, so they can never replace a built-in.
@@ -59,6 +63,8 @@ export class EffectProgram {
     this.set('PIXEL_SIZE', [1 / width, 1 / height])
     // TIME is never set, so it stays 0: right for still images.
 
+    gl.activeTexture(gl.TEXTURE0 + INPUT_UNIT)
+    gl.bindTexture(gl.TEXTURE_2D, input)
     gl.activeTexture(gl.TEXTURE0 + ORIGINAL_UNIT)
     gl.bindTexture(gl.TEXTURE_2D, original)
     gl.activeTexture(gl.TEXTURE0 + PREV_UNIT)

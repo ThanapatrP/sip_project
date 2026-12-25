@@ -5,7 +5,7 @@ import type { Block } from '../pipeline/block'
 import type { ChainHost } from '../pipeline/chain'
 import { MAX_WORKING_SIZE } from '../image/sourceImage'
 import type { AnyEffect } from '../pipeline/effect'
-import { type Frame, regionOf, WHOLE_IMAGE } from '../pipeline/frame'
+import { type Frame, regionOf, type Size, WHOLE_IMAGE } from '../pipeline/frame'
 import { EffectProgram } from './effectProgram'
 import { createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
 import { TargetPool } from './targetPool'
@@ -61,6 +61,10 @@ export class BlockRunner implements ChainHost<GLFrame> {
    * Runs the block's steps in order. Within a block, PREV means the previous
    * *step's* output, and only the first step sees the block's own input. So a
    * blur can be two cheap steps (rows, then columns) instead of one slow one.
+   *
+   * Later steps can still get at the picture itself, as INPUT: the block's input
+   * or, after a step that changed the size, what that step made of it. So INPUT
+   * always has the same size as PREV.
    * Throws a ShaderError if a step doesn't compile.
    */
   async run(block: Block, input: GLFrame): Promise<GLFrame> {
@@ -68,20 +72,32 @@ export class BlockRunner implements ChainHost<GLFrame> {
     // No effect needs this yet (task 3.5).
     if (effect.analyze) throw new Error(`"${effect.name}" needs analyze(), which the engine can't run yet.`)
 
-    let frame = input
-    for (const step of effect.steps) {
-      const prev = frame
-      try {
-        frame = this.runStep(block, step, prev)
-      } finally {
-        // Nobody else sees the images between two steps. Free them even if a step fails.
-        if (prev !== input) this.release(prev)
+    let prev = input
+    let base = input // what steps get as INPUT
+    let result: GLFrame | null = null
+    try {
+      for (const step of effect.steps) {
+        const output = this.runStep(block, step, prev, base, input)
+        const used = new Set([prev, base])
+        prev = output
+        if (step.kind === 'gpu' && step.pass.size) base = output
+        for (const frame of used) if (frame !== base && frame !== input) this.release(frame)
       }
+      result = prev
+      return result
+    } finally {
+      // Nobody else sees the images between two steps. Free the last ones, also if a step fails.
+      for (const frame of new Set([prev, base])) if (frame !== result && frame !== input) this.release(frame)
     }
-    return frame
   }
 
-  private runStep({ id, effect, params }: Block, step: AnyEffect['steps'][number], input: GLFrame): GLFrame {
+  private runStep(
+    { id, effect, params }: Block,
+    step: AnyEffect['steps'][number],
+    input: GLFrame,
+    base: GLFrame,
+    blockInput: Size,
+  ): GLFrame {
     const { gl } = this
     // No effect needs this yet (context.md → CPU steps).
     if (step.kind === 'cpu') throw new Error(`"${effect.name}" has a CPU step, which the engine can't run yet.`)
@@ -89,7 +105,12 @@ export class BlockRunner implements ChainHost<GLFrame> {
     // Everything that can fail comes before taking an output from the pool, so
     // there is never a half-finished one to give back.
     const program = this.program(step.pass.fragment)
-    const context = { params, analysis: undefined, input: { width: input.width, height: input.height } }
+    const context = {
+      params,
+      analysis: undefined,
+      input: { width: input.width, height: input.height },
+      blockInput: { width: blockInput.width, height: blockInput.height },
+    }
     const size = step.pass.size?.(context)
     const { width, height } = size ?? input
     if (!isAllowedSize(width) || !isAllowedSize(height)) {
@@ -97,22 +118,22 @@ export class BlockRunner implements ChainHost<GLFrame> {
     }
     const uniforms = step.pass.uniforms({ ...context, width, height })
 
-    const draw = (prev: WebGLTexture): RenderTarget => {
+    const draw = (prev: WebGLTexture, base: WebGLTexture): RenderTarget => {
       const target = this.pool.acquire(width, height)
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer)
       // Wipes the pixels of its previous use. Normally the draw replaces them all,
       // but a shader can skip pixels with `discard`.
       gl.clear(gl.COLOR_BUFFER_BIT)
-      program.draw({ prev, original: input.original.texture, width, height }, uniforms)
+      program.draw({ prev, input: base, original: input.original.texture, width, height }, uniforms)
       return target
     }
 
-    const target = draw(input.texture)
+    const target = draw(input.texture, base.texture)
     // A size step runs a second time, on ORIGINAL. That one is as big as the
     // input, so exactly the same thing happens to it, and the two still line up.
     let { original } = input
     if (size) {
-      const resized = draw(original.texture)
+      const resized = draw(original.texture, original.texture)
       original = { texture: resized.texture, target: resized, users: 0 }
     }
     original.users++

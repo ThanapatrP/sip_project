@@ -6,9 +6,11 @@ import { bayerDither } from './bayerDither'
 import { brightness } from './brightness'
 import { cropExtend } from './cropExtend'
 import { downscale } from './downscale'
+import { edgeLines } from './edgeLines'
 import { halftone } from './halftone'
 import { invert } from './invert'
 import { posterize } from './posterize'
+import { stickerOutline } from './stickerOutline'
 import { upscale } from './upscale'
 
 /** In the order the "add effect" list shows them. */
@@ -16,6 +18,8 @@ export const EFFECTS: readonly AnyEffect[] = [
   bayerDither,
   posterize,
   halftone,
+  edgeLines,
+  stickerOutline,
   brightness,
   invert,
   downscale,
