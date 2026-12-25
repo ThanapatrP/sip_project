@@ -52,7 +52,7 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 ### Presets
 - [ ] 2.14 Convert the pipeline to preset JSON and back, with tests
 - [ ] 2.15 Save and open a preset file; show a clear error if it is invalid
-- [ ] 2.16 Export the image at full size, not the 2048 px preview; clamp to the device's `MAX_TEXTURE_SIZE` and say so when it has to shrink. Fix the dither cell size here: it is rounded to whole pixels at each resolution, so a 6000 × 3375 image gets 576 cells across its short side in the preview but 675 in the export
+- [x] 2.16 **(decide)** Export size: the editing size, max 2048 px. Larger images are scaled down, and the PNG is exactly what the editor shows (works since 1.9)
 
 Not in this phase: CPU steps. Only the type exists until an effect needs one.
 
@@ -60,7 +60,7 @@ Not in this phase: CPU steps. Only the type exists until an effect needs one.
 
 Written in plain GLSL with the shared header from 2.1. No custom shader block yet.
 
-**Done when:** every effect below works alone and combined with the others, and looks the same in the preview and the full-size export.
+**Done when:** every effect below works alone and combined with the others, and the saved PNG looks the same as the preview.
 
 For each effect: write the shader, define its params, add a CPU reference with a test where practical, and check it in Chrome.
 

@@ -235,7 +235,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 
 ### Caching and performance
 - Cache each block's output texture. When block N changes, re-run from N onward; blocks before it are reused.
-- Memory: a 12 MP RGBA8 frame ≈ 48 MB, so 6 cached frames ≈ 290 MB. **Cap the working resolution at 2048 px (longest side) while editing**; render full size only on export. 2048 is the minimum `MAX_TEXTURE_SIZE` WebGL2 guarantees, so the editor works on every device. Exports larger than the device's `MAX_TEXTURE_SIZE` would need tiling (not planned yet). Effects with pixel-based minimums can look slightly different between preview and export; keep sizes relative to limit this (Bayer does: its cell size is relative).
+- Memory: a 12 MP RGBA8 frame ≈ 48 MB, so 6 cached frames ≈ 290 MB. **The working resolution is capped at 2048 px (longest side)**: bigger images are scaled down when they are opened, and the saved PNG has that same size, so the file is exactly what the editor shows. 2048 is the minimum `MAX_TEXTURE_SIZE` WebGL2 guarantees, so this works on every device. Sizes in presets stay relative, so a preset looks alike on images of different sizes.
 - Ping-pong between two textures only works when sizes match. Use a small texture pool keyed by size.
 - Readbacks for `analyze` happen only when something upstream changes.
 
@@ -244,7 +244,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 
 ## Core algorithms
 - Color quantization: k-means, median cut
-- Dithering: ordered (Bayer 2×2 / 4×4 / 8×8). No error diffusion (Floyd–Steinberg). Each dither cell gets one color, chosen from the average of its pixels, so blocks stay solid. The dither cell size is relative to the image (a fraction of the shorter side, minimum 1 px at preview size), so preview and export show the same pattern; export never has true 1-pixel dithering
+- Dithering: ordered (Bayer 2×2 / 4×4 / 8×8). No error diffusion (Floyd–Steinberg). Each dither cell gets one color, chosen from the average of its pixels, so blocks stay solid. The dither cell size is relative to the image (a fraction of the shorter side, rounded to whole pixels, minimum 1 px)
 - Halftone: grid sampling, rotated screens, dot shapes
 - Edge detection: Sobel, Canny
 - GPU versions of the above as fragment shaders
@@ -268,7 +268,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 - [x] `shader_type` name: `sip_pass`
 - [ ] Built-in function library: which helpers beyond `srgb_to_linear` / `srgb_to_oklab`, and naming (e.g. `sip_` prefix)
 - [x] How a step receives the `analyze()` result: as `analysis`, next to `params` (see Pipeline architecture → Frames)
-- [x] Working-resolution cap while editing: 2048 px longest side; export at full size
+- [x] Working-resolution cap: 2048 px longest side, for editing and for the saved PNG
 - [ ] How presets are shared: URL hash vs database (note: presets with shader source can get too long for a URL)
 
 ## Decision log
@@ -299,3 +299,4 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-25 — Effect params: `float`, `int`, `bool`, `color` and `select`, described once per param — the control, default and TypeScript type come from one place, so they can't disagree.
 - 2026-12-25 — Dither each cell's average color instead of every pixel's own — noise and fine detail broke the 2 × 2 px blocks up into single stray pixels; cost: some fine detail is lost.
 - 2026-12-25 — Default dither cell is 1 px in the preview, was about 2 px — finest detail; bigger cells stay possible through the cell size setting.
+- 2026-12-25 — Save the PNG at the editing size (max 2048 px), no full-size export; replaces the 2026-12-23 and 2026-12-24 entries about exporting at full size — the file is exactly what the editor shows, 1 px dither cells included, and there is no second render path; cost: no print-size output.

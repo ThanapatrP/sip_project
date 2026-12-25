@@ -46,7 +46,7 @@ export function PreviewArea({ image, error, isDragging, strength, onOpenClick }:
             {image.bitmap.width !== image.width && (
               <span
                 className="text-neutral-500"
-                title="While you edit, effects run on a smaller working copy (at most 2048 px on the longest side)."
+                title="Large images are scaled down to at most 2048 px on the longest side. The saved PNG has this size too."
               >
                 {' '}
                 · editing at {image.bitmap.width} × {image.bitmap.height}

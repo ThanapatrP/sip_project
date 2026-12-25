@@ -38,9 +38,8 @@ const DITHER_DEFAULTS = defaultParams(bayerDither.params)
 //
 // It has two sizes: its real pixels are the working copy (at most 2048 px,
 // see sourceImage.ts), but it is laid out on the page at the image's *real*
-// size. So the view, the zoom % and later the export all use one coordinate
-// system, the original image, and the browser stretches the working pixels
-// to fill it.
+// size. So the view and the zoom % use one coordinate system, the original
+// image, and the browser stretches the working pixels to fill it.
 export function ImageView({ ref, image, view, strength, showOriginal, isPanning, handlers }: Props) {
   const { bitmap } = image
   const rendererRef = useRef<Renderer | null>(null)

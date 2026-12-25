@@ -8,7 +8,7 @@ SIP (Stylized Image Processing): a web app for stylized image effects — halfto
 **Read `context.md` first.** It holds the concept, assessment, roadmap, algorithms and open decisions. Don't duplicate it here.
 
 ## Current state
-- Phase 1 is done, Phase 2 (block pipeline) is in progress; `tasks.md` has the exact state. Working now: open an image, pan and zoom, and see it through one hardcoded Bayer dither shader with a strength slider, hold a button to see the original, and save it as a PNG at the editing size (max 2048 px). No block pipeline, presets or full-size export yet.
+- Phase 1 is done, Phase 2 (block pipeline) is in progress; `tasks.md` has the exact state. Working now: open an image, pan and zoom, and see it through one hardcoded Bayer dither shader with a strength slider, hold a button to see the original, and save it as a PNG at the editing size (max 2048 px). No block pipeline or presets yet. The 2048 px cap is a decision, not a gap: larger images are scaled down for editing and saving.
 - The full stack is decided in `context.md` → Tech stack. Zustand, dnd-kit, CodeMirror and `jsonc-parser` are chosen but not installed yet. Processing runs client-side.
 - **Do not pick libraries outside that list on your own.** Open decisions are listed in `context.md` — ask before resolving any of them.
 - When a decision is made, record it in `context.md` (tick the box + add a line to the Decision log).

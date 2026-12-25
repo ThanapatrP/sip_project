@@ -60,7 +60,7 @@ vec4 average_cell(ivec2 start) {
 void fragment() {
   // gl_FragCoord counts pixels from the image's top-left here, because we draw
   // into a texture. So the pattern is anchored to the image, and stays put no
-  // matter how the image is shown (and matches the export later).
+  // matter how the image is shown.
   ivec2 cell = ivec2(gl_FragCoord.xy) / u_cellPx;
 
   // Color and threshold both belong to the cell, not the pixel, so all its

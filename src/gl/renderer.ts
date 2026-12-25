@@ -125,7 +125,7 @@ export class Renderer {
 
   /**
    * Draws the current image and returns the result as a PNG, at the working
-   * size (task 2.16 adds full-size export).
+   * size: exactly the pixels the preview shows.
    *
    * It has to draw first. After the browser has shown a frame it may clear the
    * canvas's buffer (`preserveDrawingBuffer` is off, which is faster), so
