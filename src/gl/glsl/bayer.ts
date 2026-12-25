@@ -1,23 +1,14 @@
-// The Bayer dither display shader (task 1.7). Same steps as ditherPixel() in
+// The Bayer dither effect. Same steps as ditherPixel() in
 // src/dither/bayerReference.ts, which is the tested copy; keep the two in step.
 //
-// For now this is the display pass itself: it reads the image, dithers it
-// and draws to the canvas in one go. Phase 2 splits it into an effect pass
-// (into a texture) and a separate display pass.
-
-import { MAX_PALETTE } from '../../color/palettes'
-import { COLOR_GLSL } from './color'
+// Only the effect's own code: the built-ins (PREV, UV, COLOR, MAX_PALETTE,
+// srgb_to_oklab) come from the shared header (header.ts).
 
 /** Largest matrix the shader supports (8 × 8 = 64 thresholds). */
 export const MAX_BAYER = 8
 
-export const BAYER_FRAGMENT_SHADER = /* glsl */ `#version 300 es
-precision highp float;
-
-#define MAX_PALETTE ${MAX_PALETTE}
+export const BAYER_EFFECT = /* glsl */ `
 #define MAX_BAYER ${MAX_BAYER}
-
-uniform sampler2D u_image;
 
 // Palette: sRGB colors to output, the same colors in OKLab to compare
 // against, and how many entries are real. Arrays have a fixed size in GLSL,
@@ -32,18 +23,13 @@ uniform int u_bayerSize;
 uniform float u_strength;  // nudge size, in OKLab lightness
 uniform float u_cellPx;    // one matrix cell = this many image pixels
 
-out vec4 color;
-${COLOR_GLSL}
-void main() {
-  ivec2 size = textureSize(u_image, 0);
-  // Image pixel for this canvas pixel: the one Y flip (see renderer.ts).
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  ivec2 img = ivec2(p.x, size.y - 1 - p.y);
-  vec4 c = texelFetch(u_image, img, 0);
+void fragment() {
+  vec4 c = texture(PREV, UV);
 
-  // The pattern is anchored to the image's top-left, not the canvas, so it
-  // stays put no matter how the image is shown (and matches the export later).
-  ivec2 cell = ivec2(floor(vec2(img) / u_cellPx)) % u_bayerSize;
+  // gl_FragCoord counts pixels from the image's top-left here, because we draw
+  // into a texture. So the pattern is anchored to the image, and stays put no
+  // matter how the image is shown (and matches the export later).
+  ivec2 cell = ivec2(floor(gl_FragCoord.xy / u_cellPx)) % u_bayerSize;
   float t = u_bayer[cell.y * u_bayerSize + cell.x] * u_strength;
 
   // Nudge lightness in OKLab, the same space "nearest" is judged in (see
@@ -63,8 +49,7 @@ void main() {
     }
   }
 
-  // Alpha is kept as it was; only the color is replaced. Premultiply for the canvas.
-  vec3 rgb = u_palette[best];
-  color = vec4(rgb * c.a, c.a);
+  // Alpha is kept as it was; only the color is replaced.
+  COLOR = vec4(u_palette[best], c.a);
 }
 `
