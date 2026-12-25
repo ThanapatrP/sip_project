@@ -10,7 +10,7 @@ import { Slider } from './Slider'
 export function ParamsPanel() {
   const block = usePipeline((s) => s.blocks.find((b) => b.id === s.selectedId))
   const setParam = usePipeline((s) => s.setParam)
-  if (block?.effect !== bayerDither) return null
+  if (block?.effect !== bayerDither) return <div className="flex-1 border-t border-neutral-800" />
   const strength = block.params.strength as number
 
   return (

@@ -1,0 +1,37 @@
+import type { Block } from '../pipeline/block'
+import { usePipeline } from '../pipeline/store'
+
+interface Props {
+  block: Block
+  isSelected: boolean
+}
+
+// One block in the pipeline list. Clicking its name selects it, which shows
+// its settings below. The name is a real button, so the keyboard works too.
+export function BlockRow({ block, isSelected }: Props) {
+  const selectBlock = usePipeline((s) => s.selectBlock)
+  const removeBlock = usePipeline((s) => s.removeBlock)
+  const { name } = block.effect
+
+  return (
+    <li className={`flex items-center rounded-md ${isSelected ? 'bg-neutral-800' : 'hover:bg-neutral-900'}`}>
+      <button
+        type="button"
+        aria-current={isSelected}
+        onClick={() => selectBlock(block.id)}
+        className="min-w-0 flex-1 truncate rounded-md py-2 pl-3 text-left text-sm text-neutral-200 focus-visible:outline-2 focus-visible:outline-neutral-400"
+      >
+        {name}
+      </button>
+      <button
+        type="button"
+        aria-label={`Remove ${name}`}
+        title="Remove"
+        onClick={() => removeBlock(block.id)}
+        className="shrink-0 rounded-md px-3 py-2 text-sm text-neutral-500 hover:text-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-400"
+      >
+        ✕
+      </button>
+    </li>
+  )
+}
