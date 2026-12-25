@@ -1,6 +1,9 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { exportName } from '../image/exportName'
+import type { RenderResult } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
+import { WHOLE_IMAGE } from '../pipeline/frame'
+import { usePipeline } from '../pipeline/store'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
 import { platform } from '../platform'
 import { Button, HoldButton } from './Button'
@@ -14,6 +17,21 @@ interface Props {
   onOpenClick(): void
 }
 
+/** Until the first render is done. */
+const NO_RESULT: RenderResult = { width: 1, height: 1, region: WHOLE_IMAGE, limitedBlocks: [] }
+
+function isSame(a: RenderResult, b: RenderResult): boolean {
+  return (
+    a.width === b.width &&
+    a.height === b.height &&
+    a.region.x === b.region.x &&
+    a.region.y === b.region.y &&
+    a.region.width === b.region.width &&
+    a.region.height === b.region.height &&
+    a.limitedBlocks.join() === b.limitedBlocks.join()
+  )
+}
+
 // The canvas area: a slim bar with the file info and view controls, the image
 // below it (drag to pan, scroll to zoom), or an empty state asking for an image.
 export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
@@ -22,7 +40,15 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   const [showOriginal, setShowOriginal] = useState(false)
   // Remembers which image it belongs to, so it disappears when another one is opened.
   const [saveError, setSaveError] = useState<{ image: SourceImage; message: string } | null>(null)
-  const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image)
+  const [result, setResult] = useState<RenderResult>(NO_RESULT)
+  // Keeps the old object if nothing changed, so that dragging most sliders
+  // doesn't re-render this component on every step.
+  const updateResult = useCallback((next: RenderResult) => setResult((old) => (isSame(old, next) ? old : next)), [])
+  // The settings panel shows these, so they go through the store.
+  const setLimitedBlocks = usePipeline((s) => s.setLimitedBlocks)
+  const { limitedBlocks } = result
+  useEffect(() => setLimitedBlocks(limitedBlocks), [limitedBlocks, setLimitedBlocks])
+  const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image, result.region)
 
   const save = async () => {
     if (!image || !imageViewRef.current) return
@@ -42,13 +68,13 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
         <div className="flex items-center justify-between gap-4 border-b border-neutral-800 px-4 py-2 text-sm">
           <span className="truncate text-neutral-400">
             {image.name} · {image.width} × {image.height} px
-            {image.bitmap.width !== image.width && (
+            {result !== NO_RESULT && (result.width !== image.width || result.height !== image.height) && (
               <span
                 className="text-neutral-500"
-                title="Large images are scaled down to at most 2048 px on the longest side. The saved PNG has this size too."
+                title="The size of the result, and of the saved PNG. It is at most 2048 px on the longest side."
               >
                 {' '}
-                · editing at {image.bitmap.width} × {image.bitmap.height}
+                → {result.width} × {result.height} px
               </span>
             )}
           </span>
@@ -69,7 +95,7 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
               Fit
             </Button>
             <Button onClick={onOpenClick}>Open image…</Button>
-            <Button onClick={save} title={`Save the result at ${image.bitmap.width} × ${image.bitmap.height} px`}>
+            <Button onClick={save} title={`Save the result at ${result.width} × ${result.height} px`}>
               Save PNG
             </Button>
           </div>
@@ -83,6 +109,8 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
             image={image}
             view={view}
             showOriginal={showOriginal}
+            result={result}
+            onResult={updateResult}
             isPanning={isPanning}
             handlers={imageHandlers}
           />

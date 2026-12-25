@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEventHandler, Ref } from 'react'
-import { Renderer, ShaderError } from '../gl'
+import { flushSync } from 'react-dom'
+import { Renderer, type RenderResult, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
+import { WHOLE_IMAGE } from '../pipeline/frame'
 import { usePipeline } from '../pipeline/store'
 import { ShaderErrorPanel } from './ShaderErrorPanel'
 import type { View } from './view/viewTransform'
 
 /** What the parent can ask this component to do, through its ref. */
 export interface ImageViewHandle {
-  /** The current result as a PNG, at the working size. */
+  /** The current result as a PNG. */
   toPng(): Promise<Blob>
 }
 
@@ -19,6 +21,10 @@ interface Props {
   view: View | null
   /** Show the image without the effects. */
   showOriginal: boolean
+  /** The last result, as reported through onResult. */
+  result: RenderResult
+  /** Called after every render, also when nothing about the size changed. */
+  onResult(result: RenderResult): void
   isPanning: boolean
   handlers: {
     onPointerDown: PointerEventHandler<HTMLElement>
@@ -31,11 +37,13 @@ interface Props {
 
 // The WebGL canvas, placed by pan/zoom.
 //
-// It has two sizes: its real pixels are the working copy (at most 2048 px,
-// see sourceImage.ts), but it is laid out on the page at the image's *real*
-// size. So the view and the zoom % use one coordinate system, the original
-// image, and the browser stretches the working pixels to fill it.
-export function ImageView({ ref, image, view, showOriginal, isPanning, handlers }: Props) {
+// It has two sizes. Its real pixels are the pipeline's result: at most 2048 px,
+// and much less after a Downscale. But it is laid out on the page at the opened
+// image's *real* size, and the browser stretches the pixels to fill that. So
+// the view and the zoom % use one coordinate system, the opened image, and the
+// picture stays in place when its number of pixels changes. After a crop or an
+// extend, the canvas covers only the region that the result shows.
+export function ImageView({ ref, image, view, showOriginal, result, onResult, isPanning, handlers }: Props) {
   const { bitmap } = image
   const blocks = usePipeline((s) => s.blocks)
   const rendererRef = useRef<Renderer | null>(null)
@@ -83,10 +91,19 @@ export function ImageView({ ref, image, view, showOriginal, isPanning, handlers 
 
   useEffect(() => {
     // A failed render keeps the last good result on screen, with the error over it.
-    rendererRef.current?.render(blocks).then(() => setRenderError(null), setRenderError)
-  }, [bitmap, blocks])
+    rendererRef.current?.render(blocks).then((next) => {
+      // The canvas has its new pixels already. flushSync also updates its
+      // position and size right now, before the browser paints. Otherwise a crop
+      // would show for a moment stretched over the old area.
+      flushSync(() => {
+        setRenderError(null)
+        if (next) onResult(next)
+      })
+    }, setRenderError)
+  }, [bitmap, blocks, onResult])
 
-  useEffect(() => {
+  // A layout effect, for the same reason: it redraws before the browser paints the new position.
+  useLayoutEffect(() => {
     rendererRef.current?.setShowOriginal(showOriginal)
   }, [showOriginal])
 
@@ -103,9 +120,13 @@ export function ImageView({ ref, image, view, showOriginal, isPanning, handlers 
     [],
   )
 
-  // How big one working pixel is on screen, in CSS pixels. Above 1, pixels
-  // are shown as sharp squares; below, the browser smooths them.
-  const workingPixelSize = view ? (view.scale * image.width) / bitmap.width : 0
+  // How big one pixel of the shown picture is on screen, in CSS pixels. Above
+  // 1, pixels are shown as sharp squares; below, the browser smooths them.
+  const shown = showOriginal ? { width: bitmap.width, region: WHOLE_IMAGE } : result
+  const width = shown.region.width * image.width
+  const shownPixelSize = view ? (view.scale * width) / shown.width : 0
+  const x = view ? view.x + shown.region.x * image.width * view.scale : 0
+  const y = view ? view.y + shown.region.y * image.height * view.scale : 0
 
   const error = setupError ?? renderError
 
@@ -117,14 +138,18 @@ export function ImageView({ ref, image, view, showOriginal, isPanning, handlers 
         // touch-none: on touch screens, a drag pans the image instead of scrolling the page.
         className={`absolute top-0 left-0 max-w-none touch-none ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
         style={{
-          // Laid out at the image's real size, then moved and scaled by the GPU
-          // compositor. transform-origin 0 0 makes (x, y) the image's top-left corner.
-          width: image.width,
-          height: image.height,
+          // Laid out at the real size, then moved and scaled by the GPU
+          // compositor. transform-origin 0 0 makes (x, y) the top-left corner.
+          width,
+          height: shown.region.height * image.height,
           transformOrigin: '0 0',
-          transform: view ? `translate(${view.x}px, ${view.y}px) scale(${view.scale})` : undefined,
+          transform: view ? `translate(${x}px, ${y}px) scale(${view.scale})` : undefined,
           visibility: view ? 'visible' : 'hidden',
-          imageRendering: workingPixelSize > 1 ? 'pixelated' : 'auto',
+          // A checkerboard behind transparent parts. Divided by the scale, so its
+          // squares are always 8 px on screen.
+          background: 'repeating-conic-gradient(#262626 0 25%, #333333 0 50%)',
+          backgroundSize: view ? `${16 / view.scale}px ${16 / view.scale}px` : undefined,
+          imageRendering: shownPixelSize > 1 ? 'pixelated' : 'auto',
         }}
       />
       {error !== null && (

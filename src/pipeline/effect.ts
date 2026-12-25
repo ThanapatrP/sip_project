@@ -6,6 +6,7 @@
 // In the types below, S is the effect's param schema, P the param values that
 // follow from it, and A whatever its analyze() returns.
 
+import type { Size } from './frame'
 import type { ParamSchema, ParamValues } from './params'
 
 export interface Effect<S extends ParamSchema, A = undefined> {
@@ -43,14 +44,36 @@ export interface StepContext<P, A> {
 export interface ShaderPass<P, A> {
   /** The effect's GLSL: `void fragment()` and its own uniforms, no header (gl/glsl/header.ts). */
   readonly fragment: string
+  /**
+   * For steps that change the size. Left out: the output is as big as the input.
+   *
+   * The engine runs such a step on ORIGINAL too, so that it keeps lining up with
+   * the picture (context.md → Size blocks). So a step should either change the
+   * size or change the look, not both.
+   */
+  size?(ctx: SizeContext<P, A>): OutputSize
   /** The values for the uniforms declared in `fragment`. The header's built-ins are set by the engine. */
   uniforms(ctx: PassContext<P, A>): Uniforms
 }
 
-export interface PassContext<P, A> extends StepContext<P, A> {
-  /** Output size in pixels, for turning relative sizes into pixels. */
-  readonly width: number
-  readonly height: number
+export interface SizeContext<P, A> extends StepContext<P, A> {
+  /** The size of PREV. */
+  readonly input: Size
+}
+
+/** `width` and `height` are the output's, for turning relative sizes into pixels. */
+export interface PassContext<P, A> extends SizeContext<P, A>, Size {}
+
+/** Whole pixels, at most 2048 on the longest side. */
+export interface OutputSize extends Size {
+  /**
+   * For a crop or extend: where the output's top-left pixel lies on the input,
+   * in input pixels. Pixels keep their size. Left out: the output shows
+   * exactly what the input shows, at another size.
+   */
+  readonly start?: { readonly x: number; readonly y: number }
+  /** Whether the 2048 px limit made it smaller than the settings ask for. The UI tells the user. */
+  readonly isLimited?: boolean
 }
 
 /**

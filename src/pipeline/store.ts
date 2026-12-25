@@ -18,6 +18,8 @@ interface PipelineState {
   readonly blocks: readonly Block[]
   /** The block whose settings are shown. null only when the list is empty. */
   readonly selectedId: string | null
+  /** The blocks that the last render held back because of the 2048 px limit. Set by the preview. */
+  readonly limitedBlocks: readonly string[]
   /** The name, note and seed of the opened preset, so that saving keeps them. */
   readonly presetInfo: PresetInfo
 
@@ -30,6 +32,7 @@ interface PipelineState {
   setParam(id: string, name: string, value: ParamValue<Param>): void
   /** Moves a block to position `index` in the list. */
   moveBlock(id: string, index: number): void
+  setLimitedBlocks(ids: readonly string[]): void
   /** Replaces the whole pipeline. */
   openPreset(preset: Preset): void
 }
@@ -44,6 +47,7 @@ export const usePipeline = create<PipelineState>()((set) => {
     // Not empty at the start, so the first image opened already looks like something.
     blocks: [firstBlock],
     selectedId: firstBlock.id,
+    limitedBlocks: [],
     presetInfo: {},
 
     addBlock: (effect) =>
@@ -74,6 +78,8 @@ export const usePipeline = create<PipelineState>()((set) => {
         const block = blocks.find((b) => b.id === id)
         return block ? { blocks: blocks.filter((b) => b !== block).toSpliced(index, 0, block) } : {}
       }),
+
+    setLimitedBlocks: (ids) => set({ limitedBlocks: ids }),
 
     openPreset: ({ info, blocks }) => set({ blocks, presetInfo: info, selectedId: blocks[0]?.id ?? null }),
   }

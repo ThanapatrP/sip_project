@@ -1,19 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SCALE, fitView, panBy, wheelZoomFactor, zoomAt, type View } from './viewTransform'
+import { MAX_SCALE, fitView, panBy, union, wheelZoomFactor, zoomAt, type View } from './viewTransform'
 
 // Where image point (u, v) lands on screen for a given view.
 const toScreen = (view: View, u: number, v: number) => [view.x + u * view.scale, view.y + v * view.scale]
 
 describe('fitView', () => {
   it('shrinks a big image to fit and centers it', () => {
-    const view = fitView({ width: 4000, height: 2000 }, { width: 1032, height: 1032 })
+    const view = fitView({ x: 0, y: 0, width: 4000, height: 2000 }, { width: 1032, height: 1032 })
     expect(view.scale).toBeCloseTo(0.25) // (1032 - 2 × 16 padding) / 4000
     expect(toScreen(view, 2000, 1000)).toEqual([516, 516]) // image center = viewport center
   })
 
   it('does not enlarge a small image', () => {
-    const view = fitView({ width: 100, height: 50 }, { width: 1000, height: 800 })
+    const view = fitView({ x: 0, y: 0, width: 100, height: 50 }, { width: 1000, height: 800 })
     expect(view).toEqual({ scale: 1, x: 450, y: 375 })
+  })
+
+  it('centers an area that is only a part of the image', () => {
+    const view = fitView({ x: 1000, y: 200, width: 2000, height: 1000 }, { width: 1032, height: 1032 })
+    expect(view.scale).toBeCloseTo(0.5)
+    expect(toScreen(view, 2000, 700)).toEqual([516, 516]) // the area's center
+  })
+})
+
+describe('union', () => {
+  it('covers both areas', () => {
+    const image = { x: 0, y: 0, width: 100, height: 50 }
+    expect(union(image, { x: 20, y: 10, width: 30, height: 30 })).toEqual(image)
+    expect(union(image, { x: -10, y: 5, width: 200, height: 10 })).toEqual({ x: -10, y: 0, width: 200, height: 50 })
   })
 })
 

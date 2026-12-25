@@ -7,7 +7,7 @@
 A web app for **easy-to-use but stylized image processing**: halftone, posterization, outlining and similar effects. The goal is distinctive, artistic output with a simple UI, not a general-purpose photo editor.
 
 ## Status
-Phases 1 and 2 done (see `tasks.md`): opens an image, runs it through a pipeline of blocks that can be edited and saved as a preset file, and saves a PNG. Only three simple effects so far. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
+Phases 1 and 2 done (see `tasks.md`): opens an image, runs it through a pipeline of blocks that can be edited and saved as a preset file, and saves a PNG. Phase 3 (the effects) is in progress. Target: portfolio/learning project. Platforms, in priority order: web (main), then Windows, then macOS. No accounts, free, all processing on the user's machine. Core: JSON presets of Effect blocks + a Custom shader block (GLSL-based).
 
 ## Tech stack *(decided 2026-12-24)*
 One codebase: the web app is the main product. Desktop apps are wrappers around it and come later: Windows first, then macOS. No feature may depend on desktop.
@@ -83,7 +83,7 @@ One codebase: the web app is the main product. Desktop apps are wrappers around 
   - **Sizes are relative** to the image (a fraction of the shorter side), so a preset looks the same at any resolution.
   - `format` versions the file. Each builtin has its own `version`, so improving an effect doesn't silently change old presets.
   - Anything random uses the preset's `seed`, so results can be reproduced.
-  - Every block can read both `PREV` (previous block's output) and `ORIGINAL` (source image).
+  - Every block can read both `PREV` (previous block's output) and `ORIGINAL` (source image, with the size blocks so far applied).
   - Optional `enabled` flag per block (default `true`).
   - Optional `name` / `note` on the preset and on each block.
   - Loading a preset that contains Custom shader blocks shows a warning before any custom code runs.
@@ -116,7 +116,7 @@ void fragment() {
 | Name | Type | Meaning |
 |---|---|---|
 | `PREV` | `sampler2D` | Output of the previous block (this block's input) |
-| `ORIGINAL` | `sampler2D` | Source image |
+| `ORIGINAL` | `sampler2D` | Source image without any color effects, but with the same crops and size changes as `PREV`, so the two always line up (see *Size blocks*) |
 | `UV` | `vec2` | 0–1 texture coordinate; `(0,0)` = top-left, y grows downward |
 | `COLOR` | `vec4` (out) | This block's output pixel |
 | `TIME` | `float` | Seconds (GIF/video); `0.0` for still images |
@@ -164,6 +164,7 @@ interface Frame {
   texture: WebGLTexture;   // pixels, stay on the GPU
   width: number;           // size can change between blocks (crop, pixelate, downscale)
   height: number;
+  region: Region;          // which part of the opened image it shows, after crops and extends
   meta: { palette?: Palette /* later: histogram, average color, ... */ };
 }
 
@@ -181,7 +182,8 @@ type Step<P, A> =
 
 interface ShaderPass<P, A> {
   fragment: string;                                    // GLSL, compiled with the shared header
-  uniforms(ctx: { params: P; analysis: A; width: number; height: number }): Uniforms;
+  size?(ctx: { params: P; analysis: A; input: Size }): OutputSize;  // for steps that change the size; also run on ORIGINAL
+  uniforms(ctx: { params: P; analysis: A; input: Size; width: number; height: number }): Uniforms;  // width/height: the output's
 }
 
 let frame = fromImage(original);
@@ -190,8 +192,23 @@ draw(frame);                                           // only the last frame re
 ```
 - **Pixels and metadata travel separately.** Pixels are a GPU texture; `meta` is a CPU-side object. A shader can only output pixels, so anything about pixel content (palette, histogram) comes from an `analyze` step: render a small copy (~128 px), `readPixels` it, compute in JS.
 - **`analyze()` → steps:** the engine passes its result to every step of the block as `analysis`; a GPU step turns it into uniforms in `uniforms()`. Example: Palette snap's `analyze` returns the k-means colors, and its shader gets them as uniforms. `width` / `height` are there for values that depend on the image size, such as Bayer's cell size in pixels.
-- **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image → `ORIGINAL`, palette → `PALETTE*`.
+- **Frame → built-ins:** `texture` → `PREV`, `width/height` → `RESOLUTION`/`PIXEL_SIZE`, source image after the size blocks so far → `ORIGINAL`, palette → `PALETTE*`.
 - A Custom shader block is an Effect with one GPU step and no `analyze`.
+
+### Size blocks *(decided 2026-12-25)*
+Blocks that change the size of the picture, or which part of the source it shows. All other blocks keep the size they get.
+
+| Block | Settings | Rules |
+|---|---|---|
+| Downscale | pixels on the shorter side; smooth (average) or sharp (pick one pixel) | never enlarges |
+| Upscale | multiplier; "whole numbers only" (on by default, because other multipliers make uneven pixels) | always sharp; stops at 2048 px |
+| Crop / extend | per side, or one value for all sides: negative crops, positive extends; in percent of the shorter side, or in pixels; new space is transparent or a color, and the color can also fill the parts that were already transparent | stops at 2048 px; with one value for all sides, they all stop together |
+
+- **No frame is ever larger than 2048 px** on its longest side. A block that would go over it does as much as fits.
+- **`ORIGINAL` goes through the same size blocks, but no other effects.** Shaders look positions up as a fraction of the size (`UV`), so after a crop the untouched source would no longer line up with the picture. After a downscale it would line up, but reading it at the small size would skip most of its pixels.
+- **The saved PNG has the size the last block leaves.** The preview shows it as large as before the resize, with sharp pixels.
+- Two exceptions to "sizes are relative": Downscale sets the pixel count itself, which is what makes a preset look alike on small and large images. Crop / extend can use pixels, for exact sizes such as a 2 px border around pixel art.
+- **Sticker outline** (a border around the visible shape, for images with transparency) can add room for its border, which counts as an extend.
 
 ### Effect params *(decided 2026-12-25)*
 Each param is described once, and its control, default value and TypeScript type all follow from that (`src/pipeline/params.ts`). Presets store only the values, by name.
@@ -202,6 +219,8 @@ Each param is described once, and its control, default value and TypeScript type
 | `bool` | checkbox | `true` / `false` |
 | `color` | color picker | `[r, g, b]`, sRGB 0–1 |
 | `select` | dropdown | one of its `options` (built-in effects only: `sip_pass` has no hint for it) |
+
+A number can have a unit (`%` or `px`), and any param can be hidden while it does nothing, depending on other params (`showIf`). Hidden values are still saved.
 
 Plain vector inputs come with custom shaders (Phase 5).
 
@@ -235,7 +254,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 
 ### Caching and performance
 - Cache each block's output texture. When block N changes, re-run from N onward; blocks before it are reused.
-- Memory: a 12 MP RGBA8 frame ≈ 48 MB, so 6 cached frames ≈ 290 MB. **The working resolution is capped at 2048 px (longest side)**: bigger images are scaled down when they are opened, and the saved PNG has that same size, so the file is exactly what the editor shows. 2048 is the minimum `MAX_TEXTURE_SIZE` WebGL2 guarantees, so this works on every device. Sizes in presets stay relative, so a preset looks alike on images of different sizes.
+- Memory: a 12 MP RGBA8 frame ≈ 48 MB, so 6 cached frames ≈ 290 MB. **The working resolution is capped at 2048 px (longest side)**: bigger images are scaled down when they are opened, and the saved PNG has the size the last block leaves, so the file is exactly what the editor shows. 2048 is the minimum `MAX_TEXTURE_SIZE` WebGL2 guarantees, so this works on every device. Sizes in presets stay relative, so a preset looks alike on images of different sizes.
 - Ping-pong between two textures only works when sizes match. Use a small texture pool keyed by size.
 - Readbacks for `analyze` happen only when something upstream changes.
 
@@ -246,7 +265,8 @@ Plain vector inputs come with custom shaders (Phase 5).
 - Color quantization: k-means, median cut
 - Dithering: ordered (Bayer 2×2 / 4×4 / 8×8). No error diffusion (Floyd–Steinberg). Each dither cell gets one color, chosen from the average of its pixels, so blocks stay solid. The dither cell size is relative to the image (a fraction of the shorter side, rounded to whole pixels, minimum 1 px)
 - Halftone: grid sampling, rotated screens, dot shapes
-- Edge detection: Sobel, Canny
+- Edge detection: Sobel, Canny (the *Edge lines* effect: lines along edges inside the picture)
+- Distance to the nearest visible pixel (the *Sticker outline* effect: a border around the shape)
 - GPU versions of the above as fragment shaders
 
 ## Roadmap
@@ -269,6 +289,8 @@ Plain vector inputs come with custom shaders (Phase 5).
 - [ ] Built-in function library: which helpers beyond `srgb_to_linear` / `srgb_to_oklab`, and naming (e.g. `sip_` prefix)
 - [x] How a step receives the `analyze()` result: as `analysis`, next to `params` (see Pipeline architecture → Frames)
 - [x] Working-resolution cap: 2048 px longest side, for editing and for the saved PNG
+- [x] Changing the image size inside a pipeline: Downscale, Upscale and Crop / extend blocks (see *Size blocks*)
+- [x] What `ORIGINAL` is after a size block: it goes through the same size blocks
 - [ ] How presets are shared: URL hash vs database (note: presets with shader source can get too long for a URL)
 
 ## Decision log
@@ -300,3 +322,7 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-25 — Dither each cell's average color instead of every pixel's own — noise and fine detail broke the 2 × 2 px blocks up into single stray pixels; cost: some fine detail is lost.
 - 2026-12-25 — Default dither cell is 1 px in the preview, was about 2 px — finest detail; bigger cells stay possible through the cell size setting.
 - 2026-12-25 — Save the PNG at the editing size (max 2048 px), no full-size export; replaces the 2026-12-23 and 2026-12-24 entries about exporting at full size — the file is exactly what the editor shows, 1 px dither cells included, and there is no second render path; cost: no print-size output.
+- 2026-12-25 — Size blocks: Downscale, Upscale and Crop / extend; the PNG has the size the last block leaves — makes real pixel art possible (downscale, dither, upscale).
+- 2026-12-25 — Every frame is capped at 2048 px, also after Upscale and Extend — keeps the one size rule; cost: a photo that is already 2048 px can only be extended after a crop or downscale. How to tell the user is designed later.
+- 2026-12-25 — `ORIGINAL` goes through the same size blocks as the picture, but no other effects — it always lines up and has the same size, so effects and custom shaders need no correction; cost: detail lost in a downscale is lost in `ORIGINAL` too.
+- 2026-12-25 — Two outline effects: Sticker outline (a border around the shape) and Edge lines (Sobel, lines inside the picture) — they look completely different; "Outline" alone was ambiguous.

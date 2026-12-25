@@ -41,13 +41,44 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     }
   })
 
+  it('only hides params behind values that exist', () => {
+    for (const param of Object.values(effect.params)) {
+      for (const [name, value] of Object.entries(param.showIf ?? {})) {
+        const other = effect.params[name]
+        expect(other).toBeDefined()
+        if (other.type === 'select') expect(other.options).toContain(value)
+        else expect(typeof value).toBe(typeof other.default)
+      }
+    }
+  })
+
+  it.skipIf(effect.analyze)('only asks for sizes the engine allows', () => {
+    const inputs = [
+      { width: 1, height: 1 },
+      { width: 2048, height: 1 },
+      { width: 1734, height: 2048 },
+      { width: 2048, height: 2048 },
+    ]
+    for (const step of effect.steps) {
+      if (step.kind !== 'gpu' || !step.pass.size) continue
+      for (const input of inputs) {
+        const size = step.pass.size({ params: defaultParams(effect.params), analysis: undefined, input })
+        for (const side of [size.width, size.height]) {
+          expect(Number.isInteger(side)).toBe(true)
+          expect(side).toBeGreaterThanOrEqual(1)
+          expect(side).toBeLessThanOrEqual(2048)
+        }
+      }
+    }
+  })
+
   // Effects with analyze() need its result first, so they get their own tests.
   it.skipIf(effect.analyze)('only sets uniforms that its shader declares', () => {
     const params = defaultParams(effect.params)
     for (const step of effect.steps) {
       if (step.kind !== 'gpu') continue
       const { fragment, uniforms } = step.pass
-      const values = uniforms({ params, analysis: undefined, width: 200, height: 100 })
+      const values = uniforms({ params, analysis: undefined, input: { width: 200, height: 100 }, width: 200, height: 100 })
       for (const name of Object.keys(values)) {
         expect(fragment).toMatch(new RegExp(`\\buniform\\s+\\w+\\s+${name}\\b`))
       }

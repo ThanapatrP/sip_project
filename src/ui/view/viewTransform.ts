@@ -19,21 +19,40 @@ export interface Size {
   height: number
 }
 
+/** A rectangle in image pixels. It can stick out of the image. */
+export interface Area extends Size {
+  x: number
+  y: number
+}
+
 export const MIN_SCALE = 0.02
 export const MAX_SCALE = 64
 const FIT_PADDING = 16
 
 export const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s))
 
-/** Centered, and shrunk to fit if needed. Small images stay at 100% instead of being enlarged. */
-export function fitView(image: Size, viewport: Size): View {
+/** Puts `area` in the center, shrunk to fit if needed. Small areas stay at 100% instead of being enlarged. */
+export function fitView(area: Area, viewport: Size): View {
   const availW = Math.max(1, viewport.width - 2 * FIT_PADDING)
   const availH = Math.max(1, viewport.height - 2 * FIT_PADDING)
-  const scale = clampScale(Math.min(1, availW / image.width, availH / image.height))
+  const scale = clampScale(Math.min(1, availW / area.width, availH / area.height))
   return {
     scale,
-    x: (viewport.width - image.width * scale) / 2,
-    y: (viewport.height - image.height * scale) / 2,
+    // The view says where the image's corner (0, 0) goes, and the area starts at (x, y).
+    x: (viewport.width - area.width * scale) / 2 - area.x * scale,
+    y: (viewport.height - area.height * scale) / 2 - area.y * scale,
+  }
+}
+
+/** The smallest area that contains both. */
+export function union(a: Area, b: Area): Area {
+  const x = Math.min(a.x, b.x)
+  const y = Math.min(a.y, b.y)
+  return {
+    x,
+    y,
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
   }
 }
 
