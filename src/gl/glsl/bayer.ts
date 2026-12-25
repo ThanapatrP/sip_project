@@ -1,5 +1,5 @@
 // The Bayer dither display shader (task 1.7). Same steps as ditherPixel() in
-// src/dither/bayer.ts, which is the tested reference; keep the two in step.
+// src/dither/bayerReference.ts, which is the tested copy; keep the two in step.
 //
 // For now this is the display pass itself: it reads the image, dithers it
 // and draws to the canvas in one go. Phase 2 splits it into an effect pass
@@ -47,7 +47,7 @@ void main() {
   float t = u_bayer[cell.y * u_bayerSize + cell.x] * u_strength;
 
   // Nudge lightness in OKLab, the same space "nearest" is judged in (see
-  // src/dither/bayer.ts for why mixing spaces speckles pure black).
+  // src/dither/bayerReference.ts for why mixing spaces speckles pure black).
   vec3 lab = srgb_to_oklab(c.rgb);
   lab.x += t;
 

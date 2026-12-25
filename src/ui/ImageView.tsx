@@ -24,7 +24,9 @@ interface Props {
 const DITHER: DitherSettings = {
   palette: PICO8,
   matrixSize: 4,
-  // Below PICO-8's typical lightness gaps, so pure palette colors stay clean.
+  // At this strength pure palette colors stay clean, except PICO-8's two
+  // lightest (#FFF1E8 and #FFCCAA), which speck into each other a little.
+  // All 16 stay clean up to about 0.127.
   strength: 0.15,
   // ≈ 2 working pixels per matrix cell on a 2048 × 1365 working copy.
   cellSize: 0.0015,

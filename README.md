@@ -2,7 +2,7 @@
 
 A web app for stylized image effects such as halftone, posterize, outline and dithering, chained into shareable presets. You can also write your own effects in a GLSL-based shader language. Everything runs on your machine: no accounts, no uploads.
 
-**Status:** early development. The project is scaffolded, but no effects are implemented yet.
+**Status:** early development. You can open an image and see it with one built-in effect (Bayer dithering). Chaining effects, presets and export are not there yet.
 
 ## Stack
 
