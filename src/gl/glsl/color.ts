@@ -1,6 +1,5 @@
 // GLSL color helpers. Same math as src/color/oklab.ts; keep the two in step.
-// These become the `srgb_to_linear` / `srgb_to_oklab` built-ins of the
-// shared shader header (task 2.1 and context.md → SIP shading language).
+// Part of the shared shader header (header.ts), so every effect can call them.
 
 export const COLOR_GLSL = /* glsl */ `
 vec3 srgb_to_linear(vec3 c) {

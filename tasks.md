@@ -33,7 +33,7 @@ The core of the app: a pipeline of blocks that can be changed while it runs.
 **Done when:** I can add, remove, reorder, turn off and adjust blocks, the image updates correctly each time, and a new effect can be added without touching the engine.
 
 ### Engine
-- [ ] 2.1 Shared shader header with the built-in names (`PREV`, `ORIGINAL`, `UV`, `COLOR`, `TIME`, `RESOLUTION`, `PIXEL_SIZE`), `MAX_PALETTE` and the color helpers
+- [x] 2.1 Shared shader header with the built-in names (`PREV`, `ORIGINAL`, `UV`, `COLOR`, `TIME`, `RESOLUTION`, `PIXEL_SIZE`), `MAX_PALETTE` and the color helpers
 - [ ] 2.2 Types: `Frame`, `Effect`, `Step`, `ShaderPass`, `ParamSchema`. Steps receive the `analyze()` result as `analysis` (see `context.md` → Frames)
 - [ ] 2.3 Render into a texture through a framebuffer, then draw that texture to the screen
 - [ ] 2.8 Effect registry with two tiny test effects (invert, brightness), plus the current Bayer dither with its hardcoded palette, so the app keeps a real effect until 3.8

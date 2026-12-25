@@ -1,20 +1,17 @@
-// Dev-only page for checking the GL module: type a fragment shader and see
-// whether it compiles and links, or which lines are wrong.
+// Dev-only page for checking the GL module: type an effect and see whether it
+// compiles and links, or which lines are wrong. Code that starts with
+// `#version` is compiled as it is, without the shared header.
 // Open http://localhost:5173/?shader-check while `npm run dev` runs.
 // Not included in production builds (see main.tsx).
 
 import { useMemo, useState } from 'react'
-import { createContext, createProgram, FULLSCREEN_VERTEX_SHADER, ShaderError } from '../gl'
+import { createContext, createEffectProgram, createProgram, FULLSCREEN_VERTEX_SHADER, ShaderError } from '../gl'
 import { ShaderErrorPanel } from '../ui/ShaderErrorPanel'
 
-const SAMPLE = `#version 300 es
-precision highp float;
-
-out vec4 color;
-
-void main() {
+const SAMPLE = `void fragment() {
   // Try breaking something: misspell a name, or delete a semicolon.
-  color = vec4(1.0, 0.5, 0.2, 1.0);
+  vec4 c = texture(PREV, UV);
+  COLOR = vec4(1.0 - c.rgb, c.a);
 }
 `
 
@@ -25,11 +22,15 @@ const getGL = () => (gl ??= createContext(document.createElement('canvas')))
 
 type Result = { ok: true } | { ok: false; error: unknown }
 
-function check(fragment: string): Result {
+function check(source: string): Result {
   try {
     const context = getGL()
     // Only checking: delete the program right away so nothing piles up on the GPU.
-    context.deleteProgram(createProgram(context, { vertex: FULLSCREEN_VERTEX_SHADER, fragment }))
+    context.deleteProgram(
+      source.startsWith('#version')
+        ? createProgram(context, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: source })
+        : createEffectProgram(context, source),
+    )
     return { ok: true }
   } catch (error) {
     return { ok: false, error }
