@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest'
+import { EFFECTS, findEffect } from '../effects/registry'
+import { type Block, createBlock } from './block'
+import { type AnyEffect, defineEffect } from './effect'
+import { type Preset, presetFromJson, presetToJson } from './preset'
+
+const everyParam: AnyEffect = defineEffect({
+  id: 'every-param',
+  name: 'Every param',
+  version: 2,
+  params: {
+    size: { type: 'float', label: 'Size', min: 0, max: 1, default: 0.5 },
+    colors: { type: 'int', label: 'Colors', min: 2, max: 32, default: 8 },
+    invert: { type: 'bool', label: 'Invert', default: false },
+    tint: { type: 'color', label: 'Tint', default: [1, 0.5, 0.2] },
+    shape: { type: 'select', label: 'Shape', options: ['circle', 4], default: 'circle' },
+  },
+  steps: [],
+})
+const find = (id: string) => [...EFFECTS, everyParam].find((effect) => effect.id === id)
+
+/** Through real JSON text, like a file. */
+const roundTrip = (preset: Preset) => presetFromJson(JSON.parse(JSON.stringify(presetToJson(preset))), find)
+/** Without the id, which is new every time. */
+const content = ({ effect, params, enabled, name, note }: Block) => ({ effect, params, enabled, name, note })
+
+const valid = { type: 'builtin', effect: 'every-param', version: 2 }
+const open = (block: unknown) => presetFromJson({ format: 1, blocks: [block] }, find)
+
+describe('presets', () => {
+  it('writes the format from context.md', () => {
+    const invert = findEffect('invert')!
+    const brightness = findEffect('brightness')!
+    const json = presetToJson({
+      info: { name: 'Test' },
+      blocks: [createBlock(invert), { ...createBlock(brightness), note: 'off for now', enabled: false }],
+    })
+    expect(JSON.parse(JSON.stringify(json))).toEqual({
+      format: 1,
+      name: 'Test',
+      blocks: [
+        { type: 'builtin', effect: 'invert', version: 1, params: {} },
+        {
+          type: 'builtin',
+          effect: 'brightness',
+          version: 1,
+          note: 'off for now',
+          params: { amount: 0.1 },
+          enabled: false,
+        },
+      ],
+    })
+  })
+
+  it('gives everything back after saving and opening', () => {
+    const preset: Preset = {
+      info: { name: 'All of it', note: 'why', seed: 1234 },
+      blocks: [
+        {
+          ...createBlock(everyParam),
+          name: 'mine',
+          note: 'a note',
+          enabled: false,
+          params: { size: 0.123456789, colors: 5, invert: true, tint: [0, 128 / 255, 1], shape: 4 },
+        },
+        ...EFFECTS.map(createBlock),
+      ],
+    }
+    const opened = roundTrip(preset)
+    expect(opened.info).toEqual(preset.info)
+    expect(opened.blocks.map(content)).toEqual(preset.blocks.map(content))
+  })
+
+  it('keeps the old look of a dither saved before it could use the colors of the image', () => {
+    const old = { type: 'builtin', effect: 'bayer-dither', version: 1, params: { strength: 0.3, matrix: 8 } }
+    const { blocks } = presetFromJson({ format: 1, blocks: [old] })
+    expect(blocks[0].params).toMatchObject({ strength: 0.3, matrix: 8, palette: 'pico-8', cell: 0.0005, lock: false })
+    // Saved again, it is a normal preset of the new version.
+    expect(presetToJson({ info: {}, blocks }).blocks[0]).toMatchObject({ version: 2, params: { palette: 'pico-8' } })
+  })
+
+  it('checks the params of an old version too', () => {
+    const old = { type: 'builtin', effect: 'bayer-dither', version: 1 }
+    const open = (block: object) => () => presetFromJson({ format: 1, blocks: [block] })
+    expect(open({ ...old, params: { strenght: 0.3 } })).toThrow(/no param "strenght"/)
+    expect(open({ ...old, params: 'none' })).toThrow(/"params" must be an object/)
+    expect(open({ ...old, version: 0 })).toThrow(/"version" is 0/)
+  })
+
+  it('fills in what is optional', () => {
+    const [block] = open(valid).blocks
+    expect(block).toMatchObject({
+      enabled: true,
+      params: { size: 0.5, colors: 8, invert: false, tint: [1, 0.5, 0.2], shape: 'circle' },
+    })
+    expect(open({ ...valid, params: { size: 1 } }).blocks[0].params).toMatchObject({ size: 1, colors: 8 })
+  })
+
+  it('accepts a preset without blocks', () => {
+    expect(presetFromJson({ format: 1, blocks: [] }).blocks).toEqual([])
+  })
+
+  it.each([
+    ['null', null, /isn't a SIP preset/],
+    ['a list', [], /isn't a SIP preset/],
+    ['some other JSON file', { name: 'package', version: '1.0.0' }, /isn't a SIP preset/],
+    ['a newer format', { format: 2, blocks: [] }, /newer version of SIP/],
+    ['a format that never existed', { format: '1', blocks: [] }, /Unknown preset format "1"/],
+    ['a name of the wrong type', { format: 1, name: 5, blocks: [] }, /The preset: "name" must be a string/],
+  ])('rejects %s', (_, data, message) => {
+    expect(() => presetFromJson(data)).toThrow(message)
+  })
+
+  it.each([
+    ['a block that is not an object', 'invert', /Block 1 must be an object/],
+    ['a custom block, for now', { type: 'custom', source: '' }, /Block 1 is a custom shader block/],
+    ['an unknown type', { ...valid, type: 'magic' }, /Block 1: "type" must be "builtin"/],
+    ['a missing effect', { type: 'builtin', version: 1 }, /"effect" must be the id/],
+    ['an unknown effect', { ...valid, effect: 'sparkle' }, /no effect "sparkle"/],
+    ['another version', { ...valid, version: 3 }, /Block 1 \(every-param\): "version" is 3.*needs 2/],
+    ['a missing version', { type: 'builtin', effect: 'every-param' }, /"version" is missing/],
+    ['a wrong enabled', { ...valid, enabled: 'no' }, /"enabled" must be a boolean/],
+    ['a misspelled param', { ...valid, params: { sise: 1 } }, /has no param "sise". Its params: size, colors/],
+    ['a param named like an object method', { ...valid, params: { toString: 1 } }, /has no param "toString"/],
+    ['a float out of range', { ...valid, params: { size: 1.5 } }, /"size" must be a number from 0 to 1/],
+    ['a float as text', { ...valid, params: { size: '0.5' } }, /"size" must be a number/],
+    ['a fraction for an int', { ...valid, params: { colors: 2.5 } }, /"colors" must be a whole number from 2 to 32/],
+    ['a wrong bool', { ...valid, params: { invert: 1 } }, /"invert" must be true or false/],
+    ['a hex color', { ...valid, params: { tint: '#ff0000' } }, /"tint" must be three numbers/],
+    ['a color channel over 1', { ...valid, params: { tint: [255, 0, 0] } }, /"tint" must be three numbers/],
+    ['an unknown option', { ...valid, params: { shape: 'star' } }, /"shape" must be one of "circle", 4/],
+  ])('rejects %s', (_, block, message) => {
+    expect(() => open(block)).toThrow(message)
+  })
+
+  it('says which block is wrong', () => {
+    expect(() => presetFromJson({ format: 1, blocks: [valid, valid, { ...valid, params: 3 }] }, find)).toThrow(
+      'Block 3 (every-param): "params" must be an object.',
+    )
+  })
+})
