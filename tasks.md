@@ -87,6 +87,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [x] 3.3 Edge lines (Sobel), from the previous result or from `ORIGINAL`
 - [x] 3.4 Smoother edge lines: blur, then Sobel, then threshold (first real multi-step block)
 - [x] 3.15 Sticker outline: a border around the visible shape, with a "Make room" option
+- [x] 3.18 Sticker outline: sharpness, from smooth sides to hard pixels
 
 ### D. Colors from the image
 3.5 comes first, the rest builds on it.
@@ -96,6 +97,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [x] 3.7 Palette snap
 - [x] 3.8 Bayer dither using the extracted palette (2×2, 4×4, 8×8), with the cell size relative to the image
 - [x] 3.9 Lock palette: later blocks reuse an earlier palette
+- [x] 3.17 Chroma key: make one color transparent, found along the image's border or chosen (own PR)
 
 ### E. Show it off
 Last, because it uses all the effects.

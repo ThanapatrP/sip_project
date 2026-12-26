@@ -37,8 +37,11 @@ export interface Effect<S extends ParamSchema, A = undefined> {
    * another slider reuses the last result. Left out: all of them.
    */
   readonly analyzeParams?: readonly (keyof S & string)[]
-  /** For effects that use a palette: which one it was. Shown in the settings, and passed on if it is locked. */
-  palette?(ctx: StepContext<ParamValues<NoInfer<S>>, A>): PaletteUse
+  /**
+   * For effects that use a palette, or find a color: which ones. Shown in the
+   * settings, and passed on if they are locked. undefined: nothing to show.
+   */
+  palette?(ctx: StepContext<ParamValues<NoInfer<S>>, A>): PaletteUse | undefined
   /**
    * One or more, run in order. Each gets the previous one's output as PREV.
    *

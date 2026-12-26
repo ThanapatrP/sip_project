@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RGB } from '../color/rgb'
-import { distanceToShape, rowDistances, stickerOutline } from './stickerReference'
+import { distanceToShape, rowDistances, sharpen, stickerOutline } from './stickerReference'
 
 /** An image where `alpha` gives how visible each pixel is, 0–255. All of it is blue. */
 function draw(width: number, height: number, alpha: (x: number, y: number) => number) {
@@ -29,6 +29,15 @@ describe('distanceToShape', () => {
         else expect(found).toBeGreaterThan(reach)
       }
     }
+  })
+})
+
+describe('sharpen', () => {
+  it('changes nothing at 0, and makes the step around 0.5 steeper above it', () => {
+    for (const v of [0, 0.2, 0.5, 0.9, 1]) expect(sharpen(v, 0)).toBeCloseTo(v)
+    expect(sharpen(0.4, 0.5)).toBeCloseTo(0.3)
+    expect(sharpen(0.8, 0.5)).toBe(1)
+    expect([0.49, 0.5].map((v) => sharpen(v, 1))).toEqual([0, 1])
   })
 })
 
@@ -68,6 +77,18 @@ describe('stickerOutline', () => {
     const soft = draw(16, 1, (x) => [255, 255, 255, 255, 200, 128, 60, 10][x] ?? 0)
     // The shape is half visible in the middle of pixel 5, so the border ends in the middle of pixel 9.
     expect(alphaRow(stickerOutline(soft, 4, WHITE), 16, 0).slice(0, 11)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5, 0])
+  })
+
+  it('has only full and empty pixels at the highest sharpness', () => {
+    const disc = draw(40, 40, (x, y) => Math.round(255 * Math.min(Math.max(9.5 - Math.hypot(x - 20, y - 20), 0), 1)))
+    const alphas = (sharpness: number) => stickerOutline(disc, 4.3, WHITE, sharpness).filter((_, i) => i % 4 === 3)
+    const soft = (list: number[]) => list.filter((a) => a > 0 && a < 1).length
+    expect(soft(alphas(0))).toBeGreaterThan(20)
+    expect(soft(alphas(0.7))).toBeLessThan(soft(alphas(0)) / 2)
+    expect(soft(alphas(1))).toBe(0)
+    // Sharper, but not thicker or thinner.
+    const area = (list: number[]) => list.reduce((sum, a) => sum + a, 0)
+    expect(Math.abs(area(alphas(1)) / area(alphas(0)) - 1)).toBeLessThan(0.02)
   })
 
   it('does nothing without a visible shape, or without transparency', () => {

@@ -271,6 +271,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 - Halftone: grid sampling, rotated screens, dot shapes
 - Edge detection: Sobel, Canny (the *Edge lines* effect: lines along edges inside the picture)
 - Distance to the nearest visible pixel (the *Sticker outline* effect: a border around the shape)
+- Chroma key: distance in OKLab to the key color and its shades, which lie on a line through black (the *Chroma key* effect). It looks only at colors, so parts of the subject in the same color disappear too
 - GPU versions of the above as fragment shaders
 
 ## Roadmap
@@ -332,3 +333,4 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-25 — Two outline effects: Sticker outline (a border around the shape) and Edge lines (Sobel, lines inside the picture) — they look completely different; "Outline" alone was ambiguous.
 - 2026-12-25 — Steps of a built-in effect can read `INPUT`, the picture their block started with — Edge lines and Sticker outline draw on the picture after steps that replaced it.
 - 2026-12-25 — k-means picks its starting colors with a fixed rule instead of randomly — the same image always gives the same palette, without using the preset's `seed`.
+- 2026-12-25 — New effect: Chroma key — normal photos have no transparency, which Sticker outline needs. By default it removes the most common color along the image's border, so it works without picking a color.

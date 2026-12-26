@@ -69,6 +69,7 @@ const DRAW_BORDER = /* glsl */ `
 uniform sampler2D INPUT;
 uniform int u_reach;
 uniform float u_thickness;
+uniform float u_sharpness;
 uniform vec3 u_color;
 
 // The distance to the shape, going through the row at height y.
@@ -79,6 +80,12 @@ float distance_through(int y, int dy) {
   return dx == 255.0 ? 1e9 : length(vec2(dx, dy)) + 0.5 - found.g;
 }
 
+// Pushes "partly there" towards 0 or 1. 0 = leave it as it is, 1 = only 0 and 1.
+float sharpen(float coverage) {
+  if (u_sharpness == 1.0) return step(0.5, coverage);
+  return clamp((coverage - 0.5) / (1.0 - u_sharpness) + 0.5, 0.0, 1.0);
+}
+
 void fragment() {
   int y = int(gl_FragCoord.y);
   float best = 1e9;
@@ -86,8 +93,9 @@ void fragment() {
     best = min(best, min(distance_through(y - dy, dy), distance_through(y + dy, dy)));
   }
 
-  float border = clamp(u_thickness + 1.0 - best, 0.0, 1.0);
+  float border = sharpen(clamp(u_thickness + 1.0 - best, 0.0, 1.0));
   vec4 picture = texelFetch(INPUT, ivec2(gl_FragCoord.xy), 0);
+  picture.a = sharpen(picture.a);
   float behind = border * (1.0 - picture.a);  // the picture lies on top
   float alpha = picture.a + behind;
   COLOR = vec4(alpha > 0.0 ? (picture.rgb * picture.a + u_color * behind) / alpha : vec3(0.0), alpha);
@@ -103,6 +111,9 @@ export const stickerOutline = defineEffect({
     // Of the image's shorter side. The largest is 205 px, which fits in the 8 bits FIND_IN_ROW has.
     thickness: { type: 'float', label: 'Thickness', unit: '%', min: 0.002, max: 0.1, step: 0.001, default: 0.02 },
     color: { type: 'color', label: 'Color', default: [1, 1, 1] },
+    // 0: smooth sides, for photos. 1: hard pixels, for pixel art, where Upscale
+    // would turn every soft pixel into a big one. Also for the picture's own edge.
+    sharpness: { type: 'float', label: 'Sharpness', unit: '%', min: 0, max: 1, step: 0.01, default: 0 },
     // Adds space on all sides, so the border isn't cut off where the shape touches the side of the image.
     makeRoom: { type: 'bool', label: 'Make room', default: true },
   },
@@ -134,7 +145,12 @@ export const stickerOutline = defineEffect({
         fragment: DRAW_BORDER,
         uniforms({ params, blockInput }) {
           const thickness = thicknessPx(params.thickness, blockInput)
-          return { u_reach: reachPx(thickness), u_thickness: thickness, u_color: params.color }
+          return {
+            u_reach: reachPx(thickness),
+            u_thickness: thickness,
+            u_sharpness: params.sharpness,
+            u_color: params.color,
+          }
         },
       },
     },
