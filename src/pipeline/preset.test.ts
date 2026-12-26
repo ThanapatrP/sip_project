@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EFFECTS } from '../effects/registry'
+import { EFFECTS, findEffect } from '../effects/registry'
 import { type Block, createBlock } from './block'
 import { type AnyEffect, defineEffect } from './effect'
 import { type Preset, presetFromJson, presetToJson } from './preset'
@@ -29,22 +29,23 @@ const open = (block: unknown) => presetFromJson({ format: 1, blocks: [block] }, 
 
 describe('presets', () => {
   it('writes the format from context.md', () => {
-    const [bayer] = EFFECTS
+    const invert = findEffect('invert')!
+    const brightness = findEffect('brightness')!
     const json = presetToJson({
       info: { name: 'Test' },
-      blocks: [createBlock(bayer), { ...createBlock(bayer), note: 'off for now', enabled: false }],
+      blocks: [createBlock(invert), { ...createBlock(brightness), note: 'off for now', enabled: false }],
     })
     expect(JSON.parse(JSON.stringify(json))).toEqual({
       format: 1,
       name: 'Test',
       blocks: [
-        { type: 'builtin', effect: 'bayer-dither', version: 1, params: { strength: 0.15, matrix: 4 } },
+        { type: 'builtin', effect: 'invert', version: 1, params: {} },
         {
           type: 'builtin',
-          effect: 'bayer-dither',
+          effect: 'brightness',
           version: 1,
           note: 'off for now',
-          params: { strength: 0.15, matrix: 4 },
+          params: { amount: 0.1 },
           enabled: false,
         },
       ],
@@ -68,6 +69,22 @@ describe('presets', () => {
     const opened = roundTrip(preset)
     expect(opened.info).toEqual(preset.info)
     expect(opened.blocks.map(content)).toEqual(preset.blocks.map(content))
+  })
+
+  it('keeps the old look of a dither saved before it could use the colors of the image', () => {
+    const old = { type: 'builtin', effect: 'bayer-dither', version: 1, params: { strength: 0.3, matrix: 8 } }
+    const { blocks } = presetFromJson({ format: 1, blocks: [old] })
+    expect(blocks[0].params).toMatchObject({ strength: 0.3, matrix: 8, palette: 'pico-8', cell: 0.0005, lock: false })
+    // Saved again, it is a normal preset of the new version.
+    expect(presetToJson({ info: {}, blocks }).blocks[0]).toMatchObject({ version: 2, params: { palette: 'pico-8' } })
+  })
+
+  it('checks the params of an old version too', () => {
+    const old = { type: 'builtin', effect: 'bayer-dither', version: 1 }
+    const open = (block: object) => () => presetFromJson({ format: 1, blocks: [block] })
+    expect(open({ ...old, params: { strenght: 0.3 } })).toThrow(/no param "strenght"/)
+    expect(open({ ...old, params: 'none' })).toThrow(/"params" must be an object/)
+    expect(open({ ...old, version: 0 })).toThrow(/"version" is 0/)
   })
 
   it('fills in what is optional', () => {

@@ -9,6 +9,7 @@ import { downscale } from './downscale'
 import { edgeLines } from './edgeLines'
 import { halftone } from './halftone'
 import { invert } from './invert'
+import { paletteSnap } from './paletteSnap'
 import { posterize } from './posterize'
 import { stickerOutline } from './stickerOutline'
 import { upscale } from './upscale'
@@ -16,6 +17,7 @@ import { upscale } from './upscale'
 /** In the order the "add effect" list shows them. */
 export const EFFECTS: readonly AnyEffect[] = [
   bayerDither,
+  paletteSnap,
   posterize,
   halftone,
   edgeLines,

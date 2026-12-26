@@ -16,8 +16,9 @@ import { COLOR_GLSL } from './color'
 // - UV comes from the vertex shader (fullscreen.ts). The rest are uniforms the
 //   engine sets before each draw. A uniform nobody sets is 0, which is what
 //   TIME should be for still images.
-// - The PALETTE built-ins are missing on purpose: only blocks that ask for a
-//   palette get them (tasks 3.7 and 5.3).
+// - The PALETTE built-ins are missing on purpose: only effects that use a
+//   palette add them (effects/palette.ts), and later custom shaders that ask
+//   for one (task 5.3).
 const HEADER = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;

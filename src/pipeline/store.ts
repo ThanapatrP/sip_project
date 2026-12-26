@@ -10,16 +10,22 @@ import { create } from 'zustand'
 import { bayerDither } from '../effects/bayerDither'
 import { type Block, createBlock } from './block'
 import type { AnyEffect } from './effect'
+import type { PaletteUse } from './frame'
 import type { Param, ParamValue } from './params'
 import type { Preset, PresetInfo } from './preset'
 
-interface PipelineState {
+/** What the last render found out about the blocks, by block id. Set by the preview. */
+export interface RenderInfo {
+  /** Held back by the 2048 px limit. */
+  readonly limitedBlocks: readonly string[]
+  readonly usedPalettes: Readonly<Record<string, PaletteUse>>
+}
+
+interface PipelineState extends RenderInfo {
   /** Top to bottom: the first block gets the source image. */
   readonly blocks: readonly Block[]
   /** The block whose settings are shown. null only when the list is empty. */
   readonly selectedId: string | null
-  /** The blocks that the last render held back because of the 2048 px limit. Set by the preview. */
-  readonly limitedBlocks: readonly string[]
   /** The name, note and seed of the opened preset, so that saving keeps them. */
   readonly presetInfo: PresetInfo
 
@@ -32,7 +38,7 @@ interface PipelineState {
   setParam(id: string, name: string, value: ParamValue<Param>): void
   /** Moves a block to position `index` in the list. */
   moveBlock(id: string, index: number): void
-  setLimitedBlocks(ids: readonly string[]): void
+  setRenderInfo(info: RenderInfo): void
   /** Replaces the whole pipeline. */
   openPreset(preset: Preset): void
 }
@@ -48,6 +54,7 @@ export const usePipeline = create<PipelineState>()((set) => {
     blocks: [firstBlock],
     selectedId: firstBlock.id,
     limitedBlocks: [],
+    usedPalettes: {},
     presetInfo: {},
 
     addBlock: (effect) =>
@@ -79,7 +86,7 @@ export const usePipeline = create<PipelineState>()((set) => {
         return block ? { blocks: blocks.filter((b) => b !== block).toSpliced(index, 0, block) } : {}
       }),
 
-    setLimitedBlocks: (ids) => set({ limitedBlocks: ids }),
+    setRenderInfo: ({ limitedBlocks, usedPalettes }) => set({ limitedBlocks, usedPalettes }),
 
     openPreset: ({ info, blocks }) => set({ blocks, presetInfo: info, selectedId: blocks[0]?.id ?? null }),
   }

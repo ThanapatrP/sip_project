@@ -18,7 +18,7 @@ interface Props {
 }
 
 /** Until the first render is done. */
-const NO_RESULT: RenderResult = { width: 1, height: 1, region: WHOLE_IMAGE, limitedBlocks: [] }
+const NO_RESULT: RenderResult = { width: 1, height: 1, region: WHOLE_IMAGE, limitedBlocks: [], usedPalettes: {} }
 
 function isSame(a: RenderResult, b: RenderResult): boolean {
   return (
@@ -28,7 +28,8 @@ function isSame(a: RenderResult, b: RenderResult): boolean {
     a.region.y === b.region.y &&
     a.region.width === b.region.width &&
     a.region.height === b.region.height &&
-    a.limitedBlocks.join() === b.limitedBlocks.join()
+    a.limitedBlocks.join() === b.limitedBlocks.join() &&
+    JSON.stringify(a.usedPalettes) === JSON.stringify(b.usedPalettes)
   )
 }
 
@@ -45,9 +46,8 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   // doesn't re-render this component on every step.
   const updateResult = useCallback((next: RenderResult) => setResult((old) => (isSame(old, next) ? old : next)), [])
   // The settings panel shows these, so they go through the store.
-  const setLimitedBlocks = usePipeline((s) => s.setLimitedBlocks)
-  const { limitedBlocks } = result
-  useEffect(() => setLimitedBlocks(limitedBlocks), [limitedBlocks, setLimitedBlocks])
+  const setRenderInfo = usePipeline((s) => s.setRenderInfo)
+  useEffect(() => setRenderInfo(result), [result, setRenderInfo])
   const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image, result.region)
 
   const save = async () => {

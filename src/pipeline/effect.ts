@@ -4,9 +4,11 @@
 // engine change.
 //
 // In the types below, S is the effect's param schema, P the param values that
-// follow from it, and A whatever its analyze() returns.
+// follow from it, and A whatever its analyze() returns. NoInfer tells TypeScript
+// not to guess S from that spot: shared functions such as findPalette() only
+// know some of an effect's params.
 
-import type { Size } from './frame'
+import type { FrameMeta, PaletteUse, Size } from './frame'
 import type { ParamSchema, ParamValues } from './params'
 
 export interface Effect<S extends ParamSchema, A = undefined> {
@@ -16,13 +18,27 @@ export interface Effect<S extends ParamSchema, A = undefined> {
   readonly name: string
   /** Goes up when the effect's look changes, so old presets can keep the old look. */
   readonly version: number
+  /**
+   * Turns the params an older version saved into ones that give the same look
+   * now. Needed as soon as `version` is above 1. Params that `upgrade` leaves
+   * out get their default, as always.
+   */
+  upgrade?(params: Readonly<Record<string, unknown>>, version: number): Record<string, unknown>
   readonly params: S
   /**
    * Answers a question about the whole image before the steps run, e.g. "what
    * are its main colors?". A shader can't: it runs separately for every pixel.
-   * Gets a small copy of the block's input, and the result is cached.
+   * Gets a small copy of the block's input, and what earlier blocks published
+   * about it. The result is cached.
    */
-  analyze?(input: ImageSample, params: ParamValues<S>): A | Promise<A>
+  analyze?(input: ImageSample, params: ParamValues<NoInfer<S>>, meta: FrameMeta): A | Promise<A>
+  /**
+   * The params that analyze() looks at. While these stay the same, dragging
+   * another slider reuses the last result. Left out: all of them.
+   */
+  readonly analyzeParams?: readonly (keyof S & string)[]
+  /** For effects that use a palette: which one it was. Shown in the settings, and passed on if it is locked. */
+  palette?(ctx: StepContext<ParamValues<NoInfer<S>>, A>): PaletteUse
   /**
    * One or more, run in order. Each gets the previous one's output as PREV.
    *

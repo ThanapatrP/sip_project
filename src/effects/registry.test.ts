@@ -3,6 +3,7 @@ import { defaultParams } from '../pipeline/params'
 import { EFFECTS, findEffect } from './registry'
 
 const SIZE = { width: 200, height: 100 }
+const SAMPLE = { width: 2, height: 1, data: Uint8ClampedArray.of(255, 0, 0, 255, 0, 0, 90, 255) }
 
 describe('effect registry', () => {
   it('has no two effects with the same id', () => {
@@ -23,6 +24,8 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     expect(effect.id).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/)
     expect(Number.isInteger(effect.version) && effect.version >= 1).toBe(true)
     expect(effect.steps.length).toBeGreaterThan(0)
+    // Presets saved with an older version must keep working.
+    if (effect.version > 1) expect(effect.upgrade).toBeDefined()
   })
 
   it('has defaults its own controls could produce', () => {
@@ -54,7 +57,9 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     }
   })
 
-  it.skipIf(effect.analyze)('only asks for sizes the engine allows', () => {
+  it('only asks for sizes the engine allows', async () => {
+    const params = defaultParams(effect.params)
+    const analysis = await effect.analyze?.(SAMPLE, params, {})
     const inputs = [
       { width: 1, height: 1 },
       { width: 2048, height: 1 },
@@ -64,7 +69,7 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     for (const step of effect.steps) {
       if (step.kind !== 'gpu' || !step.pass.size) continue
       for (const input of inputs) {
-        const size = step.pass.size({ params: defaultParams(effect.params), analysis: undefined, input, blockInput: input })
+        const size = step.pass.size({ params, analysis, input, blockInput: input })
         for (const side of [size.width, size.height]) {
           expect(Number.isInteger(side)).toBe(true)
           expect(side).toBeGreaterThanOrEqual(1)
@@ -74,13 +79,28 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     }
   })
 
-  // Effects with analyze() need its result first, so they get their own tests.
-  it.skipIf(effect.analyze)('only sets uniforms that its shader declares', () => {
+  it('lists every param that its analyze() looks at', async () => {
+    const { analyze, analyzeParams } = effect
+    if (!analyze || !analyzeParams) return
+    // If one were missing, changing it would do nothing until something else changes too.
+    const read = new Set<string | symbol>()
+    const params = new Proxy(defaultParams(effect.params), {
+      get(target, name) {
+        read.add(name)
+        return Reflect.get(target, name)
+      },
+    })
+    await analyze(SAMPLE, params, {})
+    for (const name of read) expect(analyzeParams).toContain(name)
+  })
+
+  it('only sets uniforms that its shader declares', async () => {
     const params = defaultParams(effect.params)
+    const analysis = await effect.analyze?.(SAMPLE, params, {})
     for (const step of effect.steps) {
       if (step.kind !== 'gpu') continue
       const { fragment, uniforms } = step.pass
-      const values = uniforms({ params, analysis: undefined, input: SIZE, blockInput: SIZE, ...SIZE })
+      const values = uniforms({ params, analysis, input: SIZE, blockInput: SIZE, ...SIZE })
       for (const name of Object.keys(values)) {
         expect(fragment).toMatch(new RegExp(`\\buniform\\s+\\w+\\s+${name}\\b`))
       }

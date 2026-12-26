@@ -94,22 +94,27 @@ function blockFromJson(data: unknown, label: string, find: (id: string) => AnyEf
   const where = `${label} (${effect.id})`
 
   // Required, so that improving an effect later can't silently change old presets.
-  if (data.version !== effect.version) {
+  const { version } = data
+  const isOlder = typeof version === 'number' && Number.isInteger(version) && version >= 1 && version < effect.version
+  if (version !== effect.version && !(isOlder && effect.upgrade)) {
     const found = data.version === undefined ? 'missing' : JSON.stringify(data.version)
     throw new PresetError(`${where}: "version" is ${found}, but this version of SIP needs ${effect.version}.`)
   }
+
+  const saved = data.params ?? {}
+  if (!isObject(saved)) throw new PresetError(`${where}: "params" must be an object.`)
+  const params = isOlder && effect.upgrade ? effect.upgrade(saved, version) : saved
 
   return {
     ...createBlock(effect),
     name: optional(data, 'name', 'string', where),
     note: optional(data, 'note', 'string', where),
     enabled: optional(data, 'enabled', 'boolean', where) ?? true,
-    params: paramsFromJson(data.params ?? {}, effect.params, where),
+    params: paramsFromJson(params, effect.params, where),
   }
 }
 
-function paramsFromJson(data: unknown, schema: ParamSchema, where: string) {
-  if (!isObject(data)) throw new PresetError(`${where}: "params" must be an object.`)
+function paramsFromJson(data: Record<string, unknown>, schema: ParamSchema, where: string) {
   for (const name of Object.keys(data)) {
     if (!Object.hasOwn(schema, name)) {
       const known = Object.keys(schema).join(', ') || 'none'

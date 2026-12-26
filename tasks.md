@@ -92,10 +92,10 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 3.5 comes first, the rest builds on it.
 
 - [x] 3.6 **(decide)** How a step receives the result of `analyze()`: as `analysis`, next to `params` (decided early, for 2.2)
-- [ ] 3.5 `analyze()`: small readback plus k-means, with tests
-- [ ] 3.7 Palette snap
-- [ ] 3.8 Bayer dither using the extracted palette (2×2, 4×4, 8×8), with the cell size relative to the image
-- [ ] 3.9 Lock palette: later blocks reuse an earlier palette
+- [x] 3.5 `analyze()`: small readback plus k-means, with tests
+- [x] 3.7 Palette snap
+- [x] 3.8 Bayer dither using the extracted palette (2×2, 4×4, 8×8), with the cell size relative to the image
+- [x] 3.9 Lock palette: later blocks reuse an earlier palette
 
 ### E. Show it off
 Last, because it uses all the effects.

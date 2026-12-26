@@ -108,7 +108,7 @@ describe('effects', () => {
     for (const effect of effects) {
       const params = defaultParams(effect.params)
       const sample = { width: 1, height: 1, data: new Uint8ClampedArray([255, 0, 0, 255]) }
-      const analysis = await effect.analyze?.(sample, params)
+      const analysis = await effect.analyze?.(sample, params, {})
       const step = effect.steps[0]
       if (step.kind === 'gpu') uniforms.push(step.pass.uniforms({ params, analysis, input: sample, blockInput: sample, width: 200, height: 100 }))
     }
