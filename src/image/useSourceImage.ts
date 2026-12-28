@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePipeline } from '../pipeline/store'
 import { decodeImage, firstImageFile, type SourceImage, unsupportedMessage } from './sourceImage'
 
 /** Shown until the user opens an image, so the effects have something to work on right away. */
@@ -36,6 +37,7 @@ export function useSourceImage() {
         return
       }
       setImage(next)
+      usePipeline.getState().clearPoints()
       setError(null)
     } catch (e) {
       if (id === latestOpen.current) setError((e as Error).message)

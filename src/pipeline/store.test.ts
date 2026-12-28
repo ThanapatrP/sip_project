@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { bayerDither } from '../effects/bayerDither'
 import { colorControl } from '../effects/colorControl'
 import { invert } from '../effects/invert'
+import { replaceColors } from '../effects/replaceColors'
 import { createBlock } from './block'
 import { usePipeline } from './store'
 
@@ -188,5 +189,46 @@ describe('pipeline store', () => {
     const blocks = threeBlocks()
     state().moveBlock(blocks[from].id, to)
     expect(names()).toEqual(order)
+  })
+})
+
+describe('points', () => {
+  const point = { x: 0.5, y: 0.5 }
+  const selected = () => state().blocks.find((b) => b.id === state().selectedId)!
+
+  it('are one undo step each', () => {
+    state().addBlock(replaceColors)
+    const { id } = selected()
+    state().setParam(id, 'points', [point])
+    state().endEdit()
+    state().setParam(id, 'points', [point, { x: 0, y: 0 }])
+    state().undo()
+    expect(selected().params.points).toEqual([point])
+  })
+
+  it('are gone everywhere once another image is opened, along with their undo steps', () => {
+    state().addBlock(replaceColors)
+    const { id } = selected()
+    state().setParam(id, 'points', [point])
+    state().setParam(id, 'tolerance', 0.3)
+    state().setParam(id, 'points', [])
+    state().undo()
+    state().clearPoints()
+    expect(selected().params).toMatchObject({ points: [], tolerance: 0.3 })
+    expect(state().future).toEqual([])
+    state().undo()
+    expect(selected().params).toMatchObject({ points: [], tolerance: 0.1 })
+    state().undo()
+    expect(names()).toEqual(['bayer-dither'])
+    state().redo()
+    state().redo()
+    expect(selected().params).toMatchObject({ points: [], tolerance: 0.3 })
+  })
+
+  it('leaves blocks without points alone', () => {
+    const blocks = threeBlocks()
+    state().clearPoints()
+    state().blocks.forEach((block, i) => expect(block).toBe(blocks[i]))
+    expect(state().past).toHaveLength(2)
   })
 })

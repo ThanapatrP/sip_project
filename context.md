@@ -181,7 +181,7 @@ interface Effect<S, A = undefined> {
 
 type Step<P, A> =
   | { kind: "gpu"; pass: ShaderPass<P, A> }
-  | { kind: "cpu"; run(input: ImageData, ctx: { params: P; analysis: A }): Promise<ImageData> };
+  | { kind: "cpu"; run(input: CpuImage, ctx: { params: P; analysis: A; region: Region }): Promise<Uint8ClampedArray> };
 
 interface ShaderPass<P, A> {
   fragment: string;                                    // GLSL, compiled with the shared header
@@ -224,6 +224,7 @@ Each param is described once, and its control, default value and TypeScript type
 | `color` | color picker | `[r, g, b]`, sRGB 0–1 |
 | `select` | dropdown | one of its `options` (built-in effects only: `sip_pass` has no hint for it) |
 | `palette` | swatches, and a place to drop an image to take the colors from | list of 1 to 32 colors, each `[r, g, b]`, sRGB 0–1 |
+| `points` | a button to pick places by clicking on the preview (built-in effects only) | never saved: they belong to one image. In the app, `{ x, y }` as fractions of the opened image |
 
 A number can have a unit (`%`, `px` or `°`), and any param can be hidden while it does nothing, depending on other params (`showIf`). Hidden values are still saved.
 
@@ -251,7 +252,8 @@ Plain vector inputs come with custom shaders (Phase 5).
 - From outside, the block looks like any other: Frame in, Frame out. Inside, the engine does readback → `run` → upload.
 - Cost: a readback and an upload each time (≈ 16 MB each way at 2048 × 2048), plus the CPU work. Heavy steps run in a Worker; if still too slow for live sliders, run on slider release.
 - `block.run()` is async, so a newer edit can start while an older run is unfinished. Each run gets a number; results from outdated runs are discarded.
-- **Build the CPU path with the first effect that needs it.** Until then only the type and async `run()` exist.
+- The first one is *Replace colors* (2026-12-28), which runs in a Worker. While a slider is dragged, the Worker skips the fills in between and does only the newest.
+- A block that would change nothing (`isIdle`, such as Replace colors without points) is skipped, so it costs no readback.
 
 ### Metadata rules
 - **Default: compute on request.** A block that needs a palette (built-in Palette snap, or a Custom shader with `uses palette;`) gets one computed from **its own input**, cached per frame. Always accurate; costs one readback per block that needs it.
@@ -273,6 +275,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 - Edge detection: Sobel, Canny (the *Edge lines* effect: lines along edges inside the picture)
 - Distance to the nearest visible pixel (the *Sticker outline* effect: a border around the shape)
 - Chroma key: distance in OKLab to the key color and its shades, which lie on a line through black (the *Chroma key* effect). It looks only at colors, so parts of the subject in the same color disappear too
+- Flood fill: from a point, keep stepping to neighbors whose OKLab distance to the color at the point is small enough (the *Replace colors* effect). Pixels along the edge are unmixed: how far they lie on the line from the background color to the subject color is the share of the subject
 - GPU versions of the above as fragment shaders
 
 ## Roadmap
@@ -344,3 +347,5 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-28 — Phone layout (narrower than 768 px or lower than 480 px): the preview is the top half and nothing ever covers it; the blocks are the bottom half (left and right on a phone on its side), and tapping one opens its settings in a window that covers and dims only that half — every change stays visible while setting it.
 - 2026-12-28 — The effect panel can be made bigger or smaller by dragging a handle, on phones (25–75% of the window) and desktop (20–60%); the sizes above are where it starts — long settings need more room than a short block list.
 - 2026-12-28 — Undo and redo cover the pipeline (blocks, their settings, opening a preset), not the image, the zoom or the selection; 100 steps, gone after a reload. One slider drag, from press to release, is one step — undoing pixel by pixel would be useless.
+- 2026-12-28 — New effect: Replace colors — Chroma key looks only at color, so it also eats greenish parts of the subject and is little use without a green screen. Replace colors changes only the area connected to points the user clicks, so nothing disappears by surprise. It fills with transparency or a color. Chroma key stays until both have been compared on real pictures.
+- 2026-12-28 — Presets leave out the points of Replace colors but keep the block — points only fit the image they were picked on, and the block still shows where the step belongs. For the same reason, opening another image removes them.

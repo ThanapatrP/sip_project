@@ -57,6 +57,12 @@ describe('BlockChain', () => {
     expect(await chain.run(source, [block('a'), block('b', false), block('c')])).toEqual({ text: 'src>a>c' })
   })
 
+  it('skips blocks that would change nothing', async () => {
+    const idle = { ...block('b'), effect: { ...invert, isIdle: () => true } }
+    const chain = new BlockChain(fakeHost().host)
+    expect(await chain.run(source, [block('a'), idle, block('c')])).toEqual({ text: 'src>a>c' })
+  })
+
   it('discards an outdated run, even when it finishes last', async () => {
     const { host, live, finish } = fakeHost(['slow'])
     const chain = new BlockChain(host)

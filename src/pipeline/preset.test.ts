@@ -53,6 +53,26 @@ describe('presets', () => {
     })
   })
 
+  it('saves a block with points without them, in its place', () => {
+    const replace = createBlock(findEffect('replace-colors')!)
+    const preset = {
+      info: {},
+      blocks: [
+        createBlock(findEffect('invert')!),
+        { ...replace, params: { ...replace.params, tolerance: 0.2, points: [{ x: 0.5, y: 0.5 }] } },
+      ],
+    }
+    expect(presetToJson(preset).blocks[1].params).not.toHaveProperty('points')
+    const { blocks } = roundTrip(preset)
+    expect(blocks.map((b) => b.effect.id)).toEqual(['invert', 'replace-colors'])
+    expect(blocks[1].params).toMatchObject({ tolerance: 0.2, points: [] })
+  })
+
+  it('refuses points in a file', () => {
+    const block = { type: 'builtin', effect: 'replace-colors', version: 1, params: { points: [{ x: 0, y: 0 }] } }
+    expect(() => open(block)).toThrow('"points" must be left out')
+  })
+
   it('gives everything back after saving and opening', () => {
     const preset: Preset = {
       info: { name: 'All of it', note: 'why', seed: 1234 },

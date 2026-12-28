@@ -49,10 +49,18 @@ export function presetToJson({ info, blocks }: Preset) {
       version: effect.version,
       name,
       note,
-      params,
+      params: withoutPoints(params, effect.params),
       enabled: enabled ? undefined : false, // true is the default, so it isn't written
     })),
   }
+}
+
+/**
+ * Points belong to the image they were picked on, and a preset is for any image.
+ * The block itself is saved, so whoever opens the preset sees where it goes.
+ */
+function withoutPoints(params: Block['params'], schema: ParamSchema) {
+  return Object.fromEntries(Object.entries(params).filter(([name]) => schema[name].type !== 'points'))
 }
 
 /**
@@ -150,6 +158,8 @@ function isValid(param: Param, value: unknown): value is ParamValue<Param> {
       return param.options.includes(value as string | number)
     case 'palette':
       return isPalette(value)
+    case 'points':
+      return false // never in a preset, see withoutPoints()
   }
 }
 
@@ -176,6 +186,8 @@ function expected(param: Param): string {
       return `one of ${param.options.map((option) => JSON.stringify(option)).join(', ')}`
     case 'palette':
       return `a list of 1 to ${MAX_PALETTE} colors, each three numbers from 0 to 1`
+    case 'points':
+      return 'left out, because points belong to one image'
   }
 }
 
