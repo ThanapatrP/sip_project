@@ -82,6 +82,104 @@ describe('pipeline store', () => {
     expect(state()).toMatchObject({ blocks: [], selectedId: null, presetInfo: {} })
   })
 
+  describe('undo and redo', () => {
+    const brightness = () => state().blocks[1].params.brightness
+
+    it('goes back and forward through every kind of edit', () => {
+      const lists = [state().blocks]
+      const did = (edit: () => void) => {
+        edit()
+        lists.push(state().blocks)
+      }
+      did(() => state().addBlock(colorControl))
+      did(() => state().addBlock(invert))
+      const [a, b, c] = state().blocks
+      did(() => state().setParam(b.id, 'brightness', 0.5))
+      did(() => state().setEnabled(a.id, false))
+      did(() => state().moveBlock(c.id, 0))
+      did(() => state().removeBlock(b.id))
+      did(() => state().openPreset({ info: { name: 'Test' }, blocks: [createBlock(invert)] }))
+      for (const blocks of lists.toReversed().slice(1)) {
+        state().undo()
+        expect(state().blocks).toBe(blocks)
+      }
+      expect(state()).toMatchObject({ past: [], presetInfo: {} })
+      for (const blocks of lists.slice(1)) {
+        state().redo()
+        expect(state().blocks).toBe(blocks)
+      }
+      expect(state()).toMatchObject({ future: [], presetInfo: { name: 'Test' } })
+    })
+
+    it('joins changes to one setting into one step until the edit ends', () => {
+      const [, b] = threeBlocks()
+      for (const value of [0.1, 0.2, 0.3]) state().setParam(b.id, 'brightness', value)
+      state().endEdit()
+      for (const value of [0.4, 0.5]) state().setParam(b.id, 'brightness', value)
+      state().undo()
+      expect(brightness()).toBe(0.3)
+      state().undo()
+      expect(brightness()).toBe(0)
+      state().redo()
+      state().redo()
+      expect(brightness()).toBe(0.5)
+    })
+
+    it('makes a step of its own for another setting, also without endEdit', () => {
+      const [, b] = threeBlocks()
+      state().setParam(b.id, 'brightness', 0.1)
+      state().setParam(b.id, 'contrast', 0.2)
+      state().undo()
+      expect(state().blocks[1].params).toMatchObject({ brightness: 0.1, contrast: 0 })
+    })
+
+    it('makes no step when nothing changes, or a drag ends where it began', () => {
+      const [, b, c] = threeBlocks()
+      const steps = state().past.length
+      state().setParam(b.id, 'brightness', 0)
+      state().moveBlock(c.id, 2)
+      expect(state().past).toHaveLength(steps)
+      state().setParam(b.id, 'brightness', 0.4)
+      state().setParam(b.id, 'brightness', 0)
+      state().endEdit()
+      expect(state().past).toHaveLength(steps)
+    })
+
+    it('forgets the undone steps after a new edit', () => {
+      state().addBlock(invert)
+      state().undo()
+      state().addBlock(colorControl)
+      state().redo()
+      expect(names()).toEqual(['bayer-dither', 'color-control'])
+    })
+
+    it('selects the block that changed, and otherwise keeps the selection', () => {
+      const [a, b, c] = threeBlocks()
+      state().setParam(b.id, 'brightness', 0.5)
+      state().selectBlock(a.id)
+      state().undo()
+      expect(state().selectedId).toBe(b.id)
+      state().selectBlock(a.id)
+      state().undo() // the last block goes away
+      expect(state().selectedId).toBe(a.id)
+      state().redo()
+      expect(state().selectedId).toBe(c.id)
+    })
+
+    it('does nothing when there is nothing to undo or redo', () => {
+      const { blocks, selectedId } = state()
+      state().undo()
+      state().redo()
+      expect(state()).toMatchObject({ blocks, selectedId, past: [], future: [] })
+    })
+
+    it('keeps the last 100 steps', () => {
+      const [a] = state().blocks
+      for (let i = 0; i < 130; i++) state().setEnabled(a.id, i % 2 === 1)
+      expect(state().past).toHaveLength(100)
+    })
+  })
+
   it.each([
     { from: 0, to: 2, order: ['color-control', 'invert', 'bayer-dither'] },
     { from: 2, to: 0, order: ['invert', 'bayer-dither', 'color-control'] },

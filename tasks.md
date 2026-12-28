@@ -108,7 +108,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [ ] 4.1 Visual pass: spacing, type, colors, icons
 - [ ] 4.2 Starter preset picker with thumbnails
 - [x] 4.3 Zoom and pan the canvas
-- [ ] 4.4 Undo and redo
+- [x] 4.4 Undo and redo
 - [ ] 4.5 Empty, loading and error states
 - [ ] 4.6 Recover when the GPU context is lost
 - [ ] 4.7 Keyboard use and focus states

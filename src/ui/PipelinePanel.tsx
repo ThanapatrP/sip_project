@@ -6,6 +6,7 @@ import { AddEffectList } from './AddEffectList'
 import { BlockList } from './BlockList'
 import { Button } from './Button'
 import { PanelSection } from './PanelSection'
+import { UndoButtons } from './UndoButtons'
 
 interface Props {
   /** A block was clicked, which also selected it. */
@@ -52,6 +53,8 @@ export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
   return (
     <PanelSection
       title="Pipeline"
+      besideTitle={<UndoButtons />}
+      wrap
       action={
         <div className="flex flex-wrap gap-2">
           <Button onClick={open} title="Replace the pipeline with one from a preset file">
