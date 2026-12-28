@@ -22,6 +22,9 @@ describe('findPalette', () => {
   it('keeps to a built-in palette if that is chosen, also after a lock', () => {
     const params = { ...defaults, paletteFrom: 'built-in' } as const
     expect(findPalette(image, params, locked)).toEqual({ colors: PICO8, isReused: false })
+    expect(findPalette(image, { ...params, builtIn: 'gameboy-bgb' }, locked).colors.map(rgbToHex)).toEqual([
+      '#081820', '#346856', '#88c070', '#e0f8d0',
+    ])
   })
 
   it('keeps to a custom palette if that is chosen, also after a lock', () => {

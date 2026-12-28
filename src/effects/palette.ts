@@ -3,7 +3,7 @@
 
 import { mainColors } from '../color/mainColors'
 import { srgbToOklab } from '../color/oklab'
-import { BUILT_IN_PALETTES, MAX_PALETTE, type Palette, PICO8 } from '../color/palettes'
+import { BUILT_IN_PALETTES, type BuiltInPalette, MAX_PALETTE, type Palette, PICO8 } from '../color/palettes'
 import type { ImageSample, Uniforms } from '../pipeline/effect'
 import type { FrameMeta, PaletteUse } from '../pipeline/frame'
 import type { ParamSchema, ParamValues } from '../pipeline/params'
@@ -21,8 +21,8 @@ export const PALETTE_PARAMS = {
   builtIn: {
     type: 'select',
     label: 'Palette name',
-    options: ['pico-8'],
-    optionLabels: { 'pico-8': 'PICO-8' },
+    options: Object.keys(BUILT_IN_PALETTES) as BuiltInPalette[],
+    optionLabels: Object.fromEntries(Object.entries(BUILT_IN_PALETTES).map(([id, { name }]) => [id, name])),
     default: 'pico-8',
     showIf: { paletteFrom: 'built-in' },
   },
@@ -36,7 +36,7 @@ type PaletteParams = ParamValues<typeof PALETTE_PARAMS>
 /** An effect's analyze(): the colors to use. */
 export function findPalette(input: ImageSample, params: Omit<PaletteParams, 'lock'>, meta: FrameMeta) {
   // A palette the user chose stays, also after a lock.
-  if (params.paletteFrom === 'built-in') return { colors: BUILT_IN_PALETTES[params.builtIn], isReused: false }
+  if (params.paletteFrom === 'built-in') return { colors: BUILT_IN_PALETTES[params.builtIn].colors, isReused: false }
   if (params.paletteFrom === 'custom') return { colors: params.palette, isReused: false }
   if (meta.palette) return { colors: meta.palette, isReused: true }
   return { colors: mainColors(input, params.colors), isReused: false }

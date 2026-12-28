@@ -2,7 +2,7 @@
 
 A web app for stylized image effects such as halftone, posterize, outline and dithering, chained into shareable presets. You can also write your own effects in a GLSL-based shader language. Everything runs on your machine: no accounts, no uploads.
 
-**Status:** early development. You can open an image, chain effects, save the chain as a preset file, and save the result as a PNG. Images larger than 2048 px are scaled down. Effects so far: Bayer dithering and palette snap (colors from the image, from another image, or PICO-8), posterize, halftone, edge lines, chroma key, sticker outline, brightness, invert, downscale, upscale and crop / extend.
+**Status:** early development. You can open an image, chain effects, save the chain as a preset file, and save the result as a PNG. Images larger than 2048 px are scaled down. Effects so far: Bayer dithering and palette snap (colors from the image, from another image, or a built-in palette), posterize, halftone, edge lines, chroma key, sticker outline, brightness, invert, downscale, upscale and crop / extend.
 
 ## Stack
 
@@ -26,3 +26,16 @@ npm run tauri dev    # desktop app
 | `npm run lint` | Lint |
 
 Design, architecture and roadmap are in [context.md](context.md).
+
+## Credits
+
+The built-in color palettes were made by others. Thank you!
+
+| Palette | Colors | By |
+|---|---|---|
+| [PICO-8](https://lospec.com/palette-list/pico-8) | 16 | Lexaloffle Games, for the [PICO-8](https://www.lexaloffle.com/pico-8.php) fantasy console |
+| [DawnBringer 32](https://lospec.com/palette-list/dawnbringer-32) | 32 | DawnBringer |
+| [Nintendo Gameboy (BGB)](https://lospec.com/palette-list/nintendo-gameboy-bgb) | 4 | The default palette of the Game Boy emulator [BGB](https://bgb.bircd.org/); Lospec lists no author |
+| [Borkfest](https://lospec.com/palette-list/borkfest) | 8 | clarigariccus |
+
+Color values come from [Lospec](https://lospec.com/palette-list).
