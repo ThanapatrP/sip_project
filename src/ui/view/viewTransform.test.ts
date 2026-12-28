@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SCALE, fitView, panBy, union, wheelZoomFactor, zoomAt, type View } from './viewTransform'
+import { MAX_SCALE, MIN_SCALE, fitView, panBy, pinch, union, wheelZoomFactor, zoomAt, type View } from './viewTransform'
 
 // Where image point (u, v) lands on screen for a given view.
 const toScreen = (view: View, u: number, v: number) => [view.x + u * view.scale, view.y + v * view.scale]
@@ -55,6 +55,34 @@ describe('zoomAt', () => {
 describe('panBy', () => {
   it('moves without zooming', () => {
     expect(panBy({ scale: 2, x: 10, y: 20 }, 5, -5)).toEqual({ scale: 2, x: 15, y: 15 })
+  })
+})
+
+describe('pinch', () => {
+  const view: View = { scale: 0.5, x: 100, y: 40 }
+  const p = (x: number, y: number) => ({ x, y })
+  /** The image point under a spot on the screen. */
+  const under = (v: View, { x, y }: { x: number; y: number }) => [(x - v.x) / v.scale, (y - v.y) / v.scale]
+
+  it('keeps the same image points under both fingers', () => {
+    const before = [p(100, 100), p(200, 100)] as const
+    const after = [p(60, 150), p(300, 150)] as const // apart, and down
+    const next = pinch(view, before, after)
+    expect(next.scale).toBeCloseTo(0.5 * 2.4)
+    for (const i of [0, 1]) {
+      const [u, v] = under(view, before[i])
+      expect(under(next, after[i])[0]).toBeCloseTo(u)
+      expect(under(next, after[i])[1]).toBeCloseTo(v)
+    }
+  })
+
+  it('only moves the image if the fingers keep their distance', () => {
+    expect(pinch(view, [p(0, 0), p(0, 50)], [p(10, 5), p(10, 55)])).toEqual({ scale: 0.5, x: 110, y: 45 })
+  })
+
+  it('stays within the zoom limits, also with both fingers on one spot', () => {
+    expect(pinch(view, [p(0, 0), p(1000, 0)], [p(5, 5), p(5, 5)]).scale).toBe(MIN_SCALE)
+    expect(pinch(view, [p(5, 5), p(5, 5)], [p(0, 0), p(1000, 0)]).scale).toBe(MAX_SCALE)
   })
 })
 

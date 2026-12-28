@@ -2,6 +2,8 @@
 
 A web app for stylized image effects such as halftone, posterize, outline and dithering, chained into shareable presets. You can also write your own effects in a GLSL-based shader language. Everything runs on your machine: no accounts, no uploads.
 
+**Try it:** [sip-project-blush.vercel.app](https://sip-project-blush.vercel.app)
+
 **Status:** early development. You can open an image, chain effects, save the chain as a preset file, and save the result as a PNG. Images larger than 2048 px are scaled down. Effects so far: Bayer dithering and palette snap (colors from the image, from another image, or a built-in palette), posterize, halftone, edge lines, chroma key, sticker outline, color control, invert, downscale, upscale and crop / extend.
 
 ## Stack
@@ -39,3 +41,5 @@ The built-in color palettes were made by others. Thank you!
 | [Borkfest](https://lospec.com/palette-list/borkfest) | 8 | clarigariccus |
 
 Color values come from [Lospec](https://lospec.com/palette-list).
+
+The placeholder image is "Le Superbe" (Kin-Yu, plate 3), engraved by François-Nicolas Martinet for [*Histoire naturelle des dorades de la Chine*](https://publicdomainreview.org/collection/chinese-fishes/) by Louis-Edme Billardon de Sauvigny (1780). Public domain.

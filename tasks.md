@@ -108,13 +108,15 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [ ] 4.1 Visual pass: spacing, type, colors, icons
 - [ ] 4.2 Starter preset picker with thumbnails
 - [x] 4.3 Zoom and pan the canvas
-- [ ] 4.4 Undo and redo
+- [x] 4.4 Undo and redo
 - [ ] 4.5 Empty, loading and error states
 - [ ] 4.6 Recover when the GPU context is lost
 - [ ] 4.7 Keyboard use and focus states
-- [ ] 4.8 Small window sizes
+- [x] 4.8 Small window sizes: on phones, the preview on top and the blocks below (left and right on its side), with a block's settings in a window over the blocks' half
 - [ ] 4.10 Design the message for a size setting that is limited by the 2048 px cap (now a red line under the settings)
 - [ ] 4.11 Crop by dragging the edges on the picture
+- [x] 4.12 Pinch to zoom on touch screens
+- [x] 4.13 Drag a handle to make the effect panel bigger or smaller
 - [ ] 4.9 Watch one person use it without helping; fix the biggest problem
 
 ## Phase 5: `sip_pass` and the custom shader block
@@ -137,7 +139,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 
 Web is the main platform. Desktop starts only once the web version is online and stable.
 
-- [ ] R1 Web: deploy to a static host (after phase 3, then on every release)
+- [x] R1 Web: deploy to a static host (after phase 3, then on every release): https://sip-project-blush.vercel.app
 - [ ] R2 Windows: `.exe` built by CI, tested on a real Windows machine
 - [ ] R3 Safari: test every effect, open, save and export; fix what breaks (needed before macOS, which uses the same engine)
 - [ ] R4 macOS: ad-hoc signed `.dmg` built by CI

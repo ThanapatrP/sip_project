@@ -25,7 +25,7 @@ One codebase: the web app is the main product. Desktop apps are wrappers around 
 | Local storage | IndexedDB (web), files (desktop) | No accounts, no backend |
 | Tests | Vitest | Transpiler, k-means, preset parsing |
 | Desktop | **Tauri 2** | Small bundles; uses WKWebView (macOS) and WebView2 (Windows) |
-| Web hosting | Static host (Cloudflare Pages or GitHub Pages) | No server |
+| Web hosting | Vercel | Static files, no server |
 | CI / builds | GitHub Actions + `tauri-action` | Builds `.dmg` and `.exe` |
 
 **Platform layer rule:** everything platform-specific (open/save files, recent files, OS drag-and-drop) goes behind one `platform` module: web uses `<input type="file">` + downloads, desktop uses Tauri dialogs/fs. Nothing else in the app knows which platform it runs on.
@@ -337,6 +337,10 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-25 — k-means picks its starting colors with a fixed rule instead of randomly — the same image always gives the same palette, without using the preset's `seed`.
 - 2026-12-25 — New effect: Chroma key — normal photos have no transparency, which Sticker outline needs. By default it removes the most common color along the image's border, so it works without picking a color.
 - 2026-12-28 — A custom palette comes from an image the user drops on the block, and the preset saves only the extracted colors, not the image — presets stay small enough for a link, and the reference picture isn't shared; cost: changing the number of colors after reopening a preset means dropping the image again.
-- 2026-12-28 — While SIP is in development, changes may break saved presets: params and options can be renamed freely, with no conversion of old files — nobody depends on old presets yet, so clear names matter more.
+- 2026-12-28 — Presets will be backward compatible once development is done, which means every task in `tasks.md` is finished. Until then, also while the app is already online, changes may break saved presets: params and options can be renamed freely, with no conversion of old files — clear names matter more during development.
 - 2026-12-28 — Palette setting: Image Extract, Built-in Palette or Custom Palette, each with its own setting below it (number of colors, palette name, list of colors). Presets store options by name, not by position — clearer in code, and reordering a dropdown can't change what a preset means.
 - 2026-12-28 — Color control (brightness, contrast, hue and saturation in one block) will replace the Brightness effect — two blocks that both change brightness would be confusing.
+- 2026-12-28 — Web hosting: Vercel, instead of Cloudflare Pages or GitHub Pages — it recognizes Vite by itself and gives every PR its own preview link. The app is only static files, so moving later is easy.
+- 2026-12-28 — Phone layout (narrower than 768 px or lower than 480 px): the preview is the top half and nothing ever covers it; the blocks are the bottom half (left and right on a phone on its side), and tapping one opens its settings in a window that covers and dims only that half — every change stays visible while setting it.
+- 2026-12-28 — The effect panel can be made bigger or smaller by dragging a handle, on phones (25–75% of the window) and desktop (20–60%); the sizes above are where it starts — long settings need more room than a short block list.
+- 2026-12-28 — Undo and redo cover the pipeline (blocks, their settings, opening a preset), not the image, the zoom or the selection; 100 steps, gone after a reload. One slider drag, from press to release, is one step — undoing pixel by pixel would be useless.

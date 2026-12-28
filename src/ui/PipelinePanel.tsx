@@ -6,15 +6,24 @@ import { AddEffectList } from './AddEffectList'
 import { BlockList } from './BlockList'
 import { Button } from './Button'
 import { PanelSection } from './PanelSection'
+import { UndoButtons } from './UndoButtons'
+
+interface Props {
+  /** A block was clicked, which also selected it. */
+  onOpenBlock(): void
+  /** Shows the effects to choose from somewhere else. Left out: they open inside this panel. */
+  onAddEffect?: () => void
+}
 
 // The block list. Unlike Photoshop layers, it reads top to bottom: the first
 // block gets the source image, and the last block's output is what you see.
-export function PipelinePanel() {
+export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
   const isEmpty = usePipeline((s) => s.blocks.length === 0)
   const presetInfo = usePipeline((s) => s.presetInfo)
   const addBlock = usePipeline((s) => s.addBlock)
   const openPreset = usePipeline((s) => s.openPreset)
-  const [isAdding, setIsAdding] = useState(false)
+  const [isOpen, setIsAdding] = useState(false)
+  const isAdding = isOpen && !onAddEffect
   const [error, setError] = useState<string | null>(null)
 
   const open = async () => {
@@ -44,6 +53,8 @@ export function PipelinePanel() {
   return (
     <PanelSection
       title="Pipeline"
+      besideTitle={<UndoButtons />}
+      wrap
       action={
         <div className="flex flex-wrap gap-2">
           <Button onClick={open} title="Replace the pipeline with one from a preset file">
@@ -52,7 +63,7 @@ export function PipelinePanel() {
           <Button onClick={save} title="Save the pipeline as a preset file, without the image">
             Save preset
           </Button>
-          <Button onClick={() => setIsAdding(!isAdding)} expanded={isAdding}>
+          <Button onClick={onAddEffect ?? (() => setIsAdding(!isAdding))} expanded={isAdding}>
             {isAdding ? 'Cancel' : 'Add effect'}
           </Button>
         </div>
@@ -79,7 +90,7 @@ export function PipelinePanel() {
       {isEmpty ? (
         <p className="text-sm text-neutral-500">No effects yet. Effects run from top to bottom.</p>
       ) : (
-        <BlockList />
+        <BlockList onOpenBlock={onOpenBlock} />
       )}
     </PanelSection>
   )

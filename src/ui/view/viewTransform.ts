@@ -74,6 +74,28 @@ export function panBy(view: View, dx: number, dy: number): View {
   return { ...view, x: view.x + dx, y: view.y + dy }
 }
 
+/** A position in the viewport, in CSS pixels from its top-left corner. */
+export interface Point {
+  readonly x: number
+  readonly y: number
+}
+
+type Fingers = readonly [Point, Point]
+
+/**
+ * Follows two fingers from one position to the next. The point halfway between
+ * them moves the image, and the change in their distance zooms it around that
+ * point. So the image sticks to the fingers. (It doesn't turn with them.)
+ */
+export function pinch(view: View, before: Fingers, after: Fingers): View {
+  const middle = ([a, b]: Fingers) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  // At least 1 px, so that fingers on the same spot can't divide by zero.
+  const distance = ([a, b]: Fingers) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+  const from = middle(before)
+  const to = middle(after)
+  return zoomAt(panBy(view, to.x - from.x, to.y - from.y), distance(after) / distance(before), to.x, to.y)
+}
+
 /**
  * Turns one wheel event into a zoom factor (> 1 zooms in).
  *

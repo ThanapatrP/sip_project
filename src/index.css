@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* Everything that isn't the phone layout. The same sizes as in ui/useIsSmallScreen.ts.
+   A phone on its side is as wide as a small window, but much less high. */
+@custom-variant desktop (@media (width >= 48rem) and (height >= 30rem));
+
 :root {
   color-scheme: dark;
+}
+
+/* iPhones zoom the whole page in when a field with smaller text gets focus. */
+@media (width < 48rem) or (height < 30rem) {
+  input,
+  select {
+    font-size: 1rem;
+  }
 }
