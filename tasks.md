@@ -80,6 +80,7 @@ One GPU step each, no engine changes.
 
 - [x] 3.1 Posterize
 - [x] 3.2 Halftone (rotated grid, dot shapes)
+- [x] 3.20 Color control: brightness, contrast, hue and saturation in one block. Replaces the Brightness effect
 
 ### C. Outlines
 Several steps each. Needs A: Sticker outline makes room like Extend does, and Edge lines can read `ORIGINAL`.
@@ -99,13 +100,6 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [x] 3.9 Lock palette: later blocks reuse an earlier palette
 - [x] 3.17 Chroma key: make one color transparent, found along the image's border or chosen (own PR)
 - [x] 3.19 Custom palette: drop an image on the block to use its main colors; the preset saves only the colors (own PR)
-
-### E. Show it off
-Last, because it uses all the effects.
-
-- [ ] 3.10 Make 3 to 5 starter presets that show the effects off
-
-Optional: pixel sorting. It would be the first effect with a CPU step, so it includes building the CPU path.
 
 ## Phase 4: UI polish
 
@@ -151,6 +145,11 @@ Web is the main platform. Desktop starts only once the web version is online and
 ## Not scheduled yet
 
 - Image param: an effect setting where you pick an image, such as a paper texture, a custom halftone dot or a reference image for the palette (3.19 saves only its colors; keeping the image too would be an extra option). Start with images shipped with the app and saved in presets by name; the user's own images come after that. **(decide)** how presets store those: embedded, they make a preset file large and too big for a link
+- Background fill: like a bucket tool, but it fills with transparency. Unlike Chroma key, it removes only pixels connected to where the fill starts, so a white shirt can survive on a white wall. Its own block, because it needs a CPU step (flood fill)
+  - Part 1: build the CPU path, and fill from the image's border. No clicking, so it also works in shared presets. Soft edges as in Chroma key, only along the filled area. Measure the speed at 2048 px
+  - Part 2: also fill from points clicked on the preview, for enclosed gaps such as between an arm and the body. Needs a pick mode, because dragging pans. **(decide)** a new `points` param type in the preset format, stored relative to the opened image; points rarely fit another image
+- Pixel sorting: in every row or column, sort the stretches of pixels whose brightness lies within a chosen range, which gives glitchy streaks. Settings: direction, range, what to sort by (brightness, hue or saturation), reverse. Needs a CPU step, like Background fill; whichever comes first builds the CPU path
+- Starter presets: make 3 to 5 that show the effects off. The starter preset picker (4.2) needs them
 - Share links (URL hash or database, still open)
 - JSONC preset export with generated comments
 - GIF, then video

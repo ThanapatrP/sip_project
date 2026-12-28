@@ -3,8 +3,8 @@
 
 import type { AnyEffect } from '../pipeline/effect'
 import { bayerDither } from './bayerDither'
-import { brightness } from './brightness'
 import { chromaKey } from './chromaKey'
+import { colorControl } from './colorControl'
 import { cropExtend } from './cropExtend'
 import { downscale } from './downscale'
 import { edgeLines } from './edgeLines'
@@ -24,7 +24,7 @@ export const EFFECTS: readonly AnyEffect[] = [
   edgeLines,
   chromaKey,
   stickerOutline,
-  brightness,
+  colorControl,
   invert,
   downscale,
   upscale,
