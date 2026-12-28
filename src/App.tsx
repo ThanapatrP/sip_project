@@ -9,7 +9,9 @@ import { ParamsPanel } from './ui/ParamsPanel'
 import { AddEffectList } from './ui/AddEffectList'
 import { PanelSection } from './ui/PanelSection'
 import { CloseButton, Popup } from './ui/Popup'
+import { UndoButtons } from './ui/UndoButtons'
 import { useIsSmallScreen } from './ui/useIsSmallScreen'
+import { useUndoKeys } from './ui/useUndoKeys'
 import { usePipeline } from './pipeline/store'
 
 // Preview on the left (70% of the width), side panel on the right (30%).
@@ -33,6 +35,7 @@ function App() {
   const { image, error, openFiles } = useSourceImage()
   const [isDragging, setIsDragging] = useState(false)
   const isSmall = useIsSmallScreen()
+  useUndoKeys()
   const [popup, setPopup] = useState<'settings' | 'add' | null>(null)
   const addBlock = usePipeline((s) => s.addBlock)
   // Each layout keeps its own size, so turning a tablet or resizing the window doesn't mix them up.
@@ -90,7 +93,15 @@ function App() {
           )}
           {isSmall && popup === 'settings' && (
             <Popup label="Settings" onClose={closePopup}>
-              <ParamsPanel action={<CloseButton onClick={closePopup} />} />
+              <ParamsPanel
+                action={
+                  // The window covers the undo buttons of the block list.
+                  <div className="flex shrink-0 items-center">
+                    <UndoButtons />
+                    <CloseButton onClick={closePopup} />
+                  </div>
+                }
+              />
             </Popup>
           )}
           {isSmall && popup === 'add' && (

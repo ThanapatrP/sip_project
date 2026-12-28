@@ -15,45 +15,60 @@ interface Props {
   onChange(value: Palette): void
 }
 
+/** Where a palette's colors came from. */
+interface Origin {
+  name: string
+  sample: ImageSample
+  /** The number of colors asked for. The image can have fewer. */
+  count: number
+}
+
 // A list of colors, taken from an image that is dropped or chosen here. Only the
 // colors are the setting. The image is kept (as a small copy) just while this
 // control is on screen, so that the number of colors can still be changed.
 export function PaletteControl({ label, value, onChange }: Props) {
-  const [source, setSource] = useState<{ name: string; sample: ImageSample } | null>(null)
-  const [count, setCount] = useState(8)
+  // Looked up by the palette itself: undo brings back an earlier palette object,
+  // and its image and number of colors come back with it.
+  const [origins] = useState(() => new WeakMap<Palette, Origin>())
+  const [isLoading, setIsLoading] = useState(false)
+  const origin = origins.get(value)
+  const source = isLoading ? undefined : origin
+  const count = origin?.count ?? 8
   const [isOver, setIsOver] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Decoding is async: if a second image is dropped meanwhile, only the newest counts.
   const latest = useRef(0)
 
+  const apply = (next: Origin) => {
+    const palette = mainColors(next.sample, next.count)
+    origins.set(palette, next)
+    onChange(palette)
+  }
+
   const takeColors = async (files: readonly File[]) => {
     if (files.length === 0) return
     const id = ++latest.current
     // Hides the slider while decoding, so `count` can't change on the way.
-    setSource(null)
+    setIsLoading(true)
     setError(null)
-    const file = firstImageFile(files)
-    if (!file) return setError(unsupportedMessage(files[0]))
     try {
+      const file = firstImageFile(files)
+      if (!file) throw new Error(unsupportedMessage(files[0]))
       const { bitmap } = await decodeImage(file)
       const sample = id === latest.current ? sampleBitmap(bitmap) : null
       bitmap.close()
       if (!sample) return
-      setSource({ name: file.name, sample })
-      onChange(mainColors(sample, count))
+      apply({ name: file.name, sample, count })
     } catch (e) {
       if (id === latest.current) setError((e as Error).message)
+    } finally {
+      if (id === latest.current) setIsLoading(false)
     }
   }
 
   const choose = async () => {
     const file = await platform.pickFile(ACCEPTED_IMAGE_TYPES)
     if (file) takeColors([file])
-  }
-
-  const changeCount = (next: number) => {
-    setCount(next)
-    if (source) onChange(mainColors(source.sample, next))
   }
 
   // preventDefault() accepts the drop here, and also tells the window's own drop
@@ -87,7 +102,7 @@ export function PaletteControl({ label, value, onChange }: Props) {
         <Button onClick={choose}>{source ? 'Choose another…' : 'Choose image…'}</Button>
       </div>
       {source && (
-        <Slider label="Colors to take" value={count} min={2} max={MAX_PALETTE} step={1} onChange={changeCount} />
+        <Slider label="Colors to take" value={count} min={2} max={MAX_PALETTE} step={1} onChange={(next) => apply({ ...source, count: next })} />
       )}
       {error && (
         <p role="alert" className="text-red-400">
