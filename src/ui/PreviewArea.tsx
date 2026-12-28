@@ -50,7 +50,7 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   // The settings panel shows these, so they go through the store.
   const setRenderInfo = usePipeline((s) => s.setRenderInfo)
   useEffect(() => setRenderInfo(result), [result, setRenderInfo])
-  const { view, isPanning, fit, imageHandlers } = usePanZoom(viewportRef, image, result.region)
+  const { view, isPanning, fit, viewportHandlers } = usePanZoom(viewportRef, image, result.region)
 
   const save = async () => {
     if (!image || !imageViewRef.current) return
@@ -110,7 +110,13 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
         </div>
       )}
 
-      <div ref={viewportRef} className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={viewportRef}
+        // Not without an image: capturing the pointer would keep clicks from the button.
+        {...(image && viewportHandlers)}
+        // touch-none: fingers move and zoom the picture instead of the page.
+        className={`relative min-h-0 flex-1 overflow-hidden ${image ? `touch-none select-none ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}` : ''}`}
+      >
         {image ? (
           <ImageView
             ref={imageViewRef}
@@ -119,8 +125,6 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
             showOriginal={showOriginal}
             result={result}
             onResult={updateResult}
-            isPanning={isPanning}
-            handlers={imageHandlers}
           />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
@@ -136,7 +140,7 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
           </div>
         )}
 
-        {!isSmall && message && <div className="absolute inset-x-4 bottom-4">{alert}</div>}
+        {!isSmall && message && <div className="absolute inset-x-4 bottom-4 cursor-auto select-text">{alert}</div>}
       </div>
       {/* On a phone nothing covers the picture, so there it goes below. */}
       {isSmall && message && <div className="p-2">{alert}</div>}

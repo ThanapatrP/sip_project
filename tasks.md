@@ -115,6 +115,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [x] 4.8 Small window sizes: on phones, the preview on top and the blocks below, with a block's settings in a window over the bottom half
 - [ ] 4.10 Design the message for a size setting that is limited by the 2048 px cap (now a red line under the settings)
 - [ ] 4.11 Crop by dragging the edges on the picture
+- [x] 4.12 Pinch to zoom on touch screens
 - [ ] 4.9 Watch one person use it without helping; fix the biggest problem
 
 ## Phase 5: `sip_pass` and the custom shader block
