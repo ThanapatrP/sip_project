@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { brightness } from '../effects/brightness'
+import { colorControl } from '../effects/colorControl'
 import { createBlock } from './block'
 import { presetFileName, presetFromText, presetToText } from './presetFile'
 
 describe('preset files', () => {
   it('can open what it saved', () => {
-    const block = { ...createBlock(brightness), params: { amount: -0.25 } }
+    const block = { ...createBlock(colorControl), params: { brightness: -0.25 } }
     const { info, blocks } = presetFromText(presetToText({ info: { name: 'Dark' }, blocks: [block] }))
     expect(info.name).toBe('Dark')
     expect(blocks).toHaveLength(1)
-    expect(blocks[0]).toMatchObject({ effect: brightness, params: { amount: -0.25 } })
+    expect(blocks[0]).toMatchObject({ effect: colorControl, params: { brightness: -0.25 } })
   })
 
   it('accepts comments and trailing commas, and leaves // inside text alone', () => {

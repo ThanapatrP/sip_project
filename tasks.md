@@ -80,7 +80,7 @@ One GPU step each, no engine changes.
 
 - [x] 3.1 Posterize
 - [x] 3.2 Halftone (rotated grid, dot shapes)
-- [ ] 3.20 Color control: brightness, contrast, hue and saturation in one block. Replaces the Brightness effect
+- [x] 3.20 Color control: brightness, contrast, hue and saturation in one block. Replaces the Brightness effect
 
 ### C. Outlines
 Several steps each. Needs A: Sticker outline makes room like Extend does, and Edge lines can read `ORIGINAL`.

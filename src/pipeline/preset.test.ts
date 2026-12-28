@@ -31,10 +31,10 @@ const open = (block: unknown) => presetFromJson({ format: 1, blocks: [block] }, 
 describe('presets', () => {
   it('writes the format from context.md', () => {
     const invert = findEffect('invert')!
-    const brightness = findEffect('brightness')!
+    const colorControl = findEffect('color-control')!
     const json = presetToJson({
       info: { name: 'Test' },
-      blocks: [createBlock(invert), { ...createBlock(brightness), note: 'off for now', enabled: false }],
+      blocks: [createBlock(invert), { ...createBlock(colorControl), note: 'off for now', enabled: false }],
     })
     expect(JSON.parse(JSON.stringify(json))).toEqual({
       format: 1,
@@ -43,10 +43,10 @@ describe('presets', () => {
         { type: 'builtin', effect: 'invert', version: 1, params: {} },
         {
           type: 'builtin',
-          effect: 'brightness',
+          effect: 'color-control',
           version: 1,
           note: 'off for now',
-          params: { amount: 0.1 },
+          params: { brightness: 0, contrast: 0, hue: 0, saturation: 0 },
           enabled: false,
         },
       ],
