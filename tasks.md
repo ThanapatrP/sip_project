@@ -137,7 +137,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 
 Web is the main platform. Desktop starts only once the web version is online and stable.
 
-- [ ] R1 Web: deploy to a static host (after phase 3, then on every release)
+- [x] R1 Web: deploy to a static host (after phase 3, then on every release): https://sip-project-blush.vercel.app
 - [ ] R2 Windows: `.exe` built by CI, tested on a real Windows machine
 - [ ] R3 Safari: test every effect, open, save and export; fix what breaks (needed before macOS, which uses the same engine)
 - [ ] R4 macOS: ad-hoc signed `.dmg` built by CI

@@ -25,7 +25,7 @@ One codebase: the web app is the main product. Desktop apps are wrappers around 
 | Local storage | IndexedDB (web), files (desktop) | No accounts, no backend |
 | Tests | Vitest | Transpiler, k-means, preset parsing |
 | Desktop | **Tauri 2** | Small bundles; uses WKWebView (macOS) and WebView2 (Windows) |
-| Web hosting | Static host (Cloudflare Pages or GitHub Pages) | No server |
+| Web hosting | Vercel | Static files, no server |
 | CI / builds | GitHub Actions + `tauri-action` | Builds `.dmg` and `.exe` |
 
 **Platform layer rule:** everything platform-specific (open/save files, recent files, OS drag-and-drop) goes behind one `platform` module: web uses `<input type="file">` + downloads, desktop uses Tauri dialogs/fs. Nothing else in the app knows which platform it runs on.
@@ -340,3 +340,4 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-28 — Presets will be backward compatible once development is done, which means every task in `tasks.md` is finished. Until then, also while the app is already online, changes may break saved presets: params and options can be renamed freely, with no conversion of old files — clear names matter more during development.
 - 2026-12-28 — Palette setting: Image Extract, Built-in Palette or Custom Palette, each with its own setting below it (number of colors, palette name, list of colors). Presets store options by name, not by position — clearer in code, and reordering a dropdown can't change what a preset means.
 - 2026-12-28 — Color control (brightness, contrast, hue and saturation in one block) will replace the Brightness effect — two blocks that both change brightness would be confusing.
+- 2026-12-28 — Web hosting: Vercel, instead of Cloudflare Pages or GitHub Pages — it recognizes Vite by itself and gives every PR its own preview link. The app is only static files, so moving later is easy.
