@@ -3,3 +3,11 @@
 :root {
   color-scheme: dark;
 }
+
+/* iPhones zoom the whole page in when a field with smaller text gets focus. */
+@media (width < 48rem) {
+  input,
+  select {
+    font-size: 1rem;
+  }
+}

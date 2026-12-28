@@ -8,6 +8,7 @@ import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
 import { platform } from '../platform'
 import { Button, HoldButton } from './Button'
 import { ImageView, type ImageViewHandle } from './ImageView'
+import { useIsSmallScreen } from './useIsSmallScreen'
 import { usePanZoom } from './view/usePanZoom'
 
 interface Props {
@@ -36,6 +37,7 @@ function isSame(a: RenderResult, b: RenderResult): boolean {
 // The canvas area: a slim bar with the file info and view controls, the image
 // below it (drag to pan, scroll to zoom), or an empty state asking for an image.
 export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
+  const isSmall = useIsSmallScreen()
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageViewRef = useRef<ImageViewHandle>(null)
   const [showOriginal, setShowOriginal] = useState(false)
@@ -61,12 +63,18 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   }
 
   const message = error ?? (saveError?.image === image ? saveError?.message : null)
+  const alert = (
+    <p role="alert" className="rounded-md bg-red-950/90 px-3 py-2 text-sm text-red-200">
+      {message}
+    </p>
+  )
 
   return (
     <div className="flex h-full flex-col">
       {image && (
         <div className="flex items-center justify-between gap-4 border-b border-neutral-800 px-4 py-2 text-sm">
-          <span className="truncate text-neutral-400">
+          {/* No room for it on a phone. */}
+          <span className="hidden truncate text-neutral-400 md:inline">
             {image.name} · {image.width} × {image.height} px
             {result !== NO_RESULT && (result.width !== image.width || result.height !== image.height) && (
               <span
@@ -78,9 +86,9 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
               </span>
             )}
           </span>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 md:w-auto md:flex-nowrap">
             {view && (
-              <span className="w-14 text-right text-neutral-400 tabular-nums">
+              <span className="hidden w-14 text-right md:inline text-neutral-400 tabular-nums">
                 {Math.round(view.scale * 100)}%
               </span>
             )}
@@ -94,9 +102,9 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
             <Button onClick={fit} title="Center the image and fit it to the preview">
               Fit
             </Button>
-            <Button onClick={onOpenClick}>Open image…</Button>
+            <Button onClick={onOpenClick}>{isSmall ? 'Open' : 'Open image…'}</Button>
             <Button onClick={save} title={`Save the result at ${result.width} × ${result.height} px`}>
-              Save PNG
+              {isSmall ? 'Save' : 'Save PNG'}
             </Button>
           </div>
         </div>
@@ -128,15 +136,10 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
           </div>
         )}
 
-        {message && (
-          <p
-            role="alert"
-            className="absolute inset-x-4 bottom-4 rounded-md bg-red-950/90 px-3 py-2 text-sm text-red-200"
-          >
-            {message}
-          </p>
-        )}
+        {!isSmall && message && <div className="absolute inset-x-4 bottom-4">{alert}</div>}
       </div>
+      {/* On a phone nothing covers the picture, so there it goes below. */}
+      {isSmall && message && <div className="p-2">{alert}</div>}
     </div>
   )
 }

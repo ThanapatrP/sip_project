@@ -5,11 +5,13 @@ import { usePipeline } from '../pipeline/store'
 interface Props {
   block: Block
   isSelected: boolean
+  /** Its name was clicked. The row has selected it already. */
+  onOpen(): void
 }
 
 // One block in the pipeline list. Clicking its name selects it, which shows
 // its settings below. The name is a real button, so the keyboard works too.
-export function BlockRow({ block, isSelected }: Props) {
+export function BlockRow({ block, isSelected, onOpen }: Props) {
   const selectBlock = usePipeline((s) => s.selectBlock)
   const removeBlock = usePipeline((s) => s.removeBlock)
   const setEnabled = usePipeline((s) => s.setEnabled)
@@ -51,7 +53,10 @@ export function BlockRow({ block, isSelected }: Props) {
         type="button"
         aria-current={isSelected}
         title={block.note}
-        onClick={() => selectBlock(block.id)}
+        onClick={() => {
+          selectBlock(block.id)
+          onOpen()
+        }}
         className={`min-w-0 flex-1 truncate rounded-md py-2 pl-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-neutral-400 ${block.enabled ? 'text-neutral-200' : 'text-neutral-500'}`}
       >
         {name}
