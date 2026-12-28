@@ -1,0 +1,99 @@
+import { type DragEvent, useRef, useState } from 'react'
+import { mainColors } from '../color/mainColors'
+import { MAX_PALETTE, type Palette } from '../color/palettes'
+import { sampleBitmap } from '../gl'
+import { ACCEPTED_IMAGE_TYPES, decodeImage, firstImageFile, unsupportedMessage } from '../image/sourceImage'
+import type { ImageSample } from '../pipeline/effect'
+import { platform } from '../platform'
+import { Button } from './Button'
+import { Slider } from './Slider'
+import { Swatches } from './Swatches'
+
+interface Props {
+  label: string
+  value: Palette
+  onChange(value: Palette): void
+}
+
+// A list of colors, taken from an image that is dropped or chosen here. Only the
+// colors are the setting. The image is kept (as a small copy) just while this
+// control is on screen, so that the number of colors can still be changed.
+export function PaletteControl({ label, value, onChange }: Props) {
+  const [source, setSource] = useState<{ name: string; sample: ImageSample } | null>(null)
+  const [count, setCount] = useState(8)
+  const [isOver, setIsOver] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // Decoding is async: if a second image is dropped meanwhile, only the newest counts.
+  const latest = useRef(0)
+
+  const takeColors = async (files: readonly File[]) => {
+    if (files.length === 0) return
+    const id = ++latest.current
+    // Hides the slider while decoding, so `count` can't change on the way.
+    setSource(null)
+    setError(null)
+    const file = firstImageFile(files)
+    if (!file) return setError(unsupportedMessage(files[0]))
+    try {
+      const { bitmap } = await decodeImage(file)
+      const sample = id === latest.current ? sampleBitmap(bitmap) : null
+      bitmap.close()
+      if (!sample) return
+      setSource({ name: file.name, sample })
+      onChange(mainColors(sample, count))
+    } catch (e) {
+      if (id === latest.current) setError((e as Error).message)
+    }
+  }
+
+  const choose = async () => {
+    const file = await platform.pickFile(ACCEPTED_IMAGE_TYPES)
+    if (file) takeColors([file])
+  }
+
+  const changeCount = (next: number) => {
+    setCount(next)
+    if (source) onChange(mainColors(source.sample, next))
+  }
+
+  // preventDefault() accepts the drop here, and also tells the window's own drop
+  // handling to leave it alone (platform/index.ts → onFileDrop).
+  const accept = (e: DragEvent) => {
+    if (!e.dataTransfer.types.includes('Files')) return false
+    e.preventDefault()
+    return true
+  }
+
+  return (
+    <div className="flex flex-col gap-2 text-sm text-neutral-300">
+      <span>{label}</span>
+      <Swatches colors={value} label={label} />
+      <div
+        onDragOver={(e) => accept(e) && setIsOver(true)}
+        onDragLeave={(e) => {
+          // Moving onto something inside the area also counts as leaving it.
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsOver(false)
+        }}
+        onDrop={(e) => {
+          if (!accept(e)) return
+          setIsOver(false)
+          takeColors([...e.dataTransfer.files])
+        }}
+        className={`flex flex-col items-center gap-2 rounded-md border border-dashed p-3 text-center ${isOver ? 'border-neutral-300 bg-neutral-800' : 'border-neutral-700'}`}
+      >
+        <p className="max-w-full truncate text-neutral-400">
+          {source ? `Colors from ${source.name}` : 'Drop an image to use its colors, or'}
+        </p>
+        <Button onClick={choose}>{source ? 'Choose another…' : 'Choose image…'}</Button>
+      </div>
+      {source && (
+        <Slider label="Colors to take" value={count} min={2} max={MAX_PALETTE} step={1} onChange={changeCount} />
+      )}
+      {error && (
+        <p role="alert" className="text-red-400">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

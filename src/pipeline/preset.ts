@@ -5,6 +5,7 @@
 // a newer version of the app. So reading one checks everything, and says what
 // is wrong and in which block, instead of failing later inside a shader.
 
+import { MAX_PALETTE, type Palette } from '../color/palettes'
 import type { RGB } from '../color/rgb'
 import { findEffect } from '../effects/registry'
 import { type Block, createBlock } from './block'
@@ -147,7 +148,13 @@ function isValid(param: Param, value: unknown): value is ParamValue<Param> {
       return isColor(value)
     case 'select':
       return param.options.includes(value as string | number)
+    case 'palette':
+      return isPalette(value)
   }
+}
+
+function isPalette(value: unknown): value is Palette {
+  return Array.isArray(value) && value.length >= 1 && value.length <= MAX_PALETTE && value.every(isColor)
 }
 
 function isColor(value: unknown): value is RGB {
@@ -167,6 +174,8 @@ function expected(param: Param): string {
       return 'three numbers from 0 to 1, like [1, 0.5, 0]'
     case 'select':
       return `one of ${param.options.map((option) => JSON.stringify(option)).join(', ')}`
+    case 'palette':
+      return `a list of 1 to ${MAX_PALETTE} colors, each three numbers from 0 to 1`
   }
 }
 

@@ -98,6 +98,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [x] 3.8 Bayer dither using the extracted palette (2×2, 4×4, 8×8), with the cell size relative to the image
 - [x] 3.9 Lock palette: later blocks reuse an earlier palette
 - [x] 3.17 Chroma key: make one color transparent, found along the image's border or chosen (own PR)
+- [x] 3.19 Custom palette: drop an image on the block to use its main colors; the preset saves only the colors (own PR)
 
 ### E. Show it off
 Last, because it uses all the effects.
@@ -149,7 +150,7 @@ Web is the main platform. Desktop starts only once the web version is online and
 
 ## Not scheduled yet
 
-- Image param: an effect setting where you pick an image, such as a paper texture, a custom halftone dot or a reference image for the palette. Start with images shipped with the app and saved in presets by name; the user's own images come after that. **(decide)** how presets store those: embedded, they make a preset file large and too big for a link
+- Image param: an effect setting where you pick an image, such as a paper texture, a custom halftone dot or a reference image for the palette (3.19 saves only its colors; keeping the image too would be an extra option). Start with images shipped with the app and saved in presets by name; the user's own images come after that. **(decide)** how presets store those: embedded, they make a preset file large and too big for a link
 - Share links (URL hash or database, still open)
 - JSONC preset export with generated comments
 - GIF, then video

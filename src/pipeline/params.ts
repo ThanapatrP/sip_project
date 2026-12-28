@@ -2,6 +2,7 @@
 // everything: its control in the UI, its default value, and the TypeScript type
 // of the values the effect receives. Presets store only the values, by name.
 
+import type { Palette } from '../color/palettes'
 import type { RGB } from '../color/rgb'
 
 /** What all kinds of params have. */
@@ -44,9 +45,20 @@ export interface SelectParam extends ParamBase {
   readonly options: readonly (string | number)[]
   /** Must be one of `options`. TypeScript doesn't check that; the registry test will (task 2.8). */
   readonly default: string | number
+  /** What the dropdown shows for an option. Left out: the option itself. */
+  readonly optionLabels?: Readonly<Record<string, string>>
 }
 
-export type Param = NumberParam | BoolParam | ColorParam | SelectParam
+/**
+ * A list of 1 to MAX_PALETTE colors. Shown as swatches, with a place to drop an
+ * image to take them from. Only the colors are kept, not the image.
+ */
+export interface PaletteParam extends ParamBase {
+  readonly type: 'palette'
+  readonly default: Palette
+}
+
+export type Param = NumberParam | BoolParam | ColorParam | SelectParam | PaletteParam
 
 /** An effect's params by name. The names are what presets store, so renaming one breaks old presets. */
 export type ParamSchema = Readonly<Record<string, Param>>
@@ -60,7 +72,9 @@ export type ParamValue<P extends Param> = P extends NumberParam
       ? RGB
       : P extends SelectParam
         ? P['options'][number] // one of the listed options, e.g. 2 | 4 | 8
-        : never
+        : P extends PaletteParam
+          ? Palette
+          : never
 
 /**
  * The values for a whole schema: { strength: { type: 'float', … } } becomes

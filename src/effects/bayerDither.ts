@@ -70,7 +70,7 @@ export const bayerDither = defineEffect({
   name: 'Bayer dither',
   // 1: always PICO-8, and always the smallest cells.
   version: 2,
-  upgrade: (params) => ({ ...params, palette: 'pico-8', cell: SMALLEST_CELL }),
+  upgrade: (params) => ({ ...params, paletteFrom: 'built-in', builtIn: 'pico-8', cell: SMALLEST_CELL }),
   params: {
     ...PALETTE_PARAMS,
     // How far the nudge reaches, in OKLab lightness; 0 = plain nearest color.

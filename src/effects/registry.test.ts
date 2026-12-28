@@ -32,13 +32,16 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     for (const param of Object.values(effect.params)) {
       if (param.type === 'select') {
         expect(param.options).toContain(param.default)
+        for (const option of Object.keys(param.optionLabels ?? {})) expect(param.options.map(String)).toContain(option)
       } else if (param.type === 'float' || param.type === 'int') {
         expect(param.min).toBeLessThan(param.max)
         expect(param.default).toBeGreaterThanOrEqual(param.min)
         expect(param.default).toBeLessThanOrEqual(param.max)
         if (param.type === 'int') expect(Number.isInteger(param.default)).toBe(true)
-      } else if (param.type === 'color') {
-        for (const channel of param.default) {
+      } else if (param.type === 'color' || param.type === 'palette') {
+        const colors = param.type === 'color' ? [param.default] : param.default
+        expect(colors.length).toBeGreaterThan(0)
+        for (const channel of colors.flat()) {
           expect(channel).toBeGreaterThanOrEqual(0)
           expect(channel).toBeLessThanOrEqual(1)
         }

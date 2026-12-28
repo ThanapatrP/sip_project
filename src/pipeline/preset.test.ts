@@ -14,6 +14,7 @@ const everyParam: AnyEffect = defineEffect({
     invert: { type: 'bool', label: 'Invert', default: false },
     tint: { type: 'color', label: 'Tint', default: [1, 0.5, 0.2] },
     shape: { type: 'select', label: 'Shape', options: ['circle', 4], default: 'circle' },
+    inks: { type: 'palette', label: 'Inks', default: [[0, 0, 0]] },
   },
   steps: [],
 })
@@ -61,7 +62,7 @@ describe('presets', () => {
           name: 'mine',
           note: 'a note',
           enabled: false,
-          params: { size: 0.123456789, colors: 5, invert: true, tint: [0, 128 / 255, 1], shape: 4 },
+          params: { size: 0.123456789, colors: 5, invert: true, tint: [0, 128 / 255, 1], shape: 4, inks: [[0, 1, 0.5], [0.2, 0, 1]] },
         },
         ...EFFECTS.map(createBlock),
       ],
@@ -74,9 +75,9 @@ describe('presets', () => {
   it('keeps the old look of a dither saved before it could use the colors of the image', () => {
     const old = { type: 'builtin', effect: 'bayer-dither', version: 1, params: { strength: 0.3, matrix: 8 } }
     const { blocks } = presetFromJson({ format: 1, blocks: [old] })
-    expect(blocks[0].params).toMatchObject({ strength: 0.3, matrix: 8, palette: 'pico-8', cell: 0.0005, lock: false })
+    expect(blocks[0].params).toMatchObject({ strength: 0.3, matrix: 8, paletteFrom: 'built-in', builtIn: 'pico-8', cell: 0.0005 })
     // Saved again, it is a normal preset of the new version.
-    expect(presetToJson({ info: {}, blocks }).blocks[0]).toMatchObject({ version: 2, params: { palette: 'pico-8' } })
+    expect(presetToJson({ info: {}, blocks }).blocks[0]).toMatchObject({ version: 2, params: { builtIn: 'pico-8' } })
   })
 
   it('checks the params of an old version too', () => {
@@ -129,6 +130,9 @@ describe('presets', () => {
     ['a hex color', { ...valid, params: { tint: '#ff0000' } }, /"tint" must be three numbers/],
     ['a color channel over 1', { ...valid, params: { tint: [255, 0, 0] } }, /"tint" must be three numbers/],
     ['an unknown option', { ...valid, params: { shape: 'star' } }, /"shape" must be one of "circle", 4/],
+    ['a palette without colors', { ...valid, params: { inks: [] } }, /"inks" must be a list of 1 to 32 colors/],
+    ['too many colors', { ...valid, params: { inks: Array(33).fill([0, 0, 0]) } }, /"inks" must be a list/],
+    ['a palette with a hex color', { ...valid, params: { inks: [[0, 0, 0], '#fff'] } }, /"inks" must be a list/],
   ])('rejects %s', (_, block, message) => {
     expect(() => open(block)).toThrow(message)
   })

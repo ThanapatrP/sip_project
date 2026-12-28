@@ -178,7 +178,7 @@ export class BlockRunner implements ChainHost<GLFrame> {
   }
 
   /** A small copy of an image, in normal memory. */
-  private sample({ texture, width: fullWidth, height: fullHeight }: GLFrame): ImageSample {
+  sample({ texture, width: fullWidth, height: fullHeight }: GLFrame): ImageSample {
     const { gl } = this
     const { width, height } = workingSize(fullWidth, fullHeight, SAMPLE_SIZE)
     const program = this.program(SAMPLE_FRAGMENT)

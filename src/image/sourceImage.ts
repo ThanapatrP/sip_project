@@ -36,6 +36,11 @@ export function firstImageFile(files: readonly File[]): File | undefined {
   return files.find((f) => (ACCEPTED_IMAGE_TYPES as readonly string[]).includes(f.type))
 }
 
+/** For the user, about a file that firstImageFile() skipped. */
+export function unsupportedMessage(file: File): string {
+  return `Can't open "${file.name}". Use a ${ACCEPTED_FORMATS_LABEL} image.`
+}
+
 /** Shrinks (never enlarges) a size so its longest side is at most `max`, keeping the aspect ratio. */
 export function workingSize(width: number, height: number, max = MAX_WORKING_SIZE) {
   const scale = Math.min(1, max / Math.max(width, height))

@@ -29,7 +29,8 @@ export function ParamsPanel() {
                 onChange={(value) => setParam(block.id, name, value)}
               />
             ))}
-            {palette && <PaletteRow palette={palette} />}
+            {/* A palette setting already shows the same colors itself. */}
+            {palette && !params.some(([, param]) => param.type === 'palette') && <PaletteRow palette={palette} />}
             {/* A first version; the final design is task 4.10. */}
             {isLimited && (
               <p className="text-sm text-red-400">Limited: the image can't get larger than 2048 px on a side.</p>

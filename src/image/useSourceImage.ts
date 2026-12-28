@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ACCEPTED_FORMATS_LABEL, decodeImage, firstImageFile, type SourceImage } from './sourceImage'
+import { decodeImage, firstImageFile, type SourceImage, unsupportedMessage } from './sourceImage'
 
 /** Holds the open image and opens new ones from files. */
 export function useSourceImage() {
@@ -16,7 +16,7 @@ export function useSourceImage() {
     const id = ++latestOpen.current
     const file = firstImageFile(files)
     if (!file) {
-      setError(`Can't open "${files[0].name}". Use a ${ACCEPTED_FORMATS_LABEL} image.`)
+      setError(unsupportedMessage(files[0]))
       return
     }
     try {

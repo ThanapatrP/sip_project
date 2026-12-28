@@ -4,3 +4,4 @@ export { compileShader, createEffectProgram, createProgram, ShaderError, type Sh
 export type { ShaderDiagnostic } from './shaderLog'
 export { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
 export { Renderer, type RenderResult } from './renderer'
+export { sampleBitmap } from './sampleBitmap'

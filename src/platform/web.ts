@@ -52,6 +52,8 @@ function onFileDrop({ onDrop, onDragChange }: FileDropHandlers): () => void {
   }
   const over = (e: DragEvent) => {
     if (!hasFiles(e)) return
+    // An element under the pointer takes the file itself (see platform/index.ts).
+    onDragChange(!e.defaultPrevented)
     // Without preventDefault here the browser refuses the drop, and on drop
     // it would navigate away to show the file itself.
     e.preventDefault()
@@ -64,10 +66,11 @@ function onFileDrop({ onDrop, onDragChange }: FileDropHandlers): () => void {
   }
   const drop = (e: DragEvent) => {
     if (!hasFiles(e)) return
+    const isTaken = e.defaultPrevented
     e.preventDefault()
     depth = 0
     onDragChange(false)
-    onDrop([...e.dataTransfer!.files])
+    if (!isTaken) onDrop([...e.dataTransfer!.files])
   }
 
   window.addEventListener('dragenter', enter)
