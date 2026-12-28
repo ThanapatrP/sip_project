@@ -20,7 +20,7 @@ const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 })
 //
 // While dragging, dnd-kit only shifts the rows on screen. The store changes
 // once, on release, so the pipeline runs once instead of at every row passed.
-export function BlockList() {
+export function BlockList({ onOpenBlock }: { onOpenBlock(): void }) {
   const blocks = usePipeline((s) => s.blocks)
   const selectedId = usePipeline((s) => s.selectedId)
   const moveBlock = usePipeline((s) => s.moveBlock)
@@ -47,7 +47,7 @@ export function BlockList() {
       <SortableContext items={blocks.map((block) => block.id)} strategy={verticalListSortingStrategy}>
         <ol className="flex flex-col gap-1">
           {blocks.map((block) => (
-            <BlockRow key={block.id} block={block} isSelected={block.id === selectedId} />
+            <BlockRow key={block.id} block={block} isSelected={block.id === selectedId} onOpen={onOpenBlock} />
           ))}
         </ol>
       </SortableContext>

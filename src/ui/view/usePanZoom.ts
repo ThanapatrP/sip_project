@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent, RefObject } from 'react'
 import { type Region, WHOLE_IMAGE } from '../../pipeline/frame'
-import { fitView, panBy, union, wheelZoomFactor, zoomAt, type Size, type View } from './viewTransform'
+import { fitView, panBy, pinch, union, wheelZoomFactor, zoomAt, type Point, type Size, type View } from './viewTransform'
 
 /**
- * Pan (left-drag on the image) and zoom (mouse wheel / trackpad) for the preview.
+ * Pan (left-drag, or one finger) and zoom (mouse wheel, trackpad, or two
+ * fingers) for the preview.
  *
  * `content` is the opened image, and all positions are measured in its pixels.
  * A new object means a newly opened image, which is fitted to the viewport.
@@ -77,37 +78,50 @@ export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: 
     return () => el.removeEventListener('wheel', onWheel)
   }, [viewportRef, hasContent])
 
-  // Last pointer position during a drag; null when not dragging. A ref, not
-  // state: it changes on every mouse move and nothing on screen shows it.
-  const lastPointer = useRef<{ x: number; y: number } | null>(null)
+  // Where every pressed pointer is: the mouse, or one per finger. A ref, not
+  // state: it changes on every move and nothing on screen shows it.
+  const pointers = useRef(new Map<number, Point>())
 
-  const endPan = () => {
-    lastPointer.current = null
-    setIsPanning(false)
+  const release = (e: PointerEvent<HTMLElement>) => {
+    // The other finger, if there is one, goes on dragging from where it is.
+    pointers.current.delete(e.pointerId)
+    if (pointers.current.size === 0) setIsPanning(false)
   }
 
-  const imageHandlers = {
+  /** For the whole viewport, so that a finger next to the picture counts too. */
+  const viewportHandlers = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
       if (e.button !== 0) return // left button only
-      // Capture: keep receiving moves even when the pointer leaves the image
+      // Text in an error message can still be selected.
+      if ((e.target as Element).closest('[role="alert"]')) return
+      // Capture: keep receiving moves even when the pointer leaves the viewport
       // or the window, so a fast drag doesn't drop the image halfway.
       e.currentTarget.setPointerCapture(e.pointerId)
-      lastPointer.current = { x: e.clientX, y: e.clientY }
+      pointers.current.set(e.pointerId, pointIn(e))
       setIsPanning(true)
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
-      const last = lastPointer.current
-      if (!last) return
-      const dx = e.clientX - last.x
-      const dy = e.clientY - last.y
-      lastPointer.current = { x: e.clientX, y: e.clientY }
+      const before = pointers.current.get(e.pointerId)
+      if (!before) return
+      const after = pointIn(e)
+      // Every finger has its own move events, so one moves while the other stands still.
+      const other = [...pointers.current].find(([id]) => id !== e.pointerId)?.[1]
+      pointers.current.set(e.pointerId, after)
       following.current = null
-      setView((v) => v && panBy(v, dx, dy))
+      setView((v) => {
+        if (!v) return v
+        return other ? pinch(v, [before, other], [after, other]) : panBy(v, after.x - before.x, after.y - before.y)
+      })
     },
-    onPointerUp: endPan,
-    onPointerCancel: endPan,
-    onLostPointerCapture: endPan,
+    onPointerUp: release,
+    onPointerCancel: release,
+    onLostPointerCapture: release,
   }
 
-  return { view, isPanning, fit, imageHandlers }
+  return { view, isPanning, fit, viewportHandlers }
+}
+
+function pointIn(e: PointerEvent<HTMLElement>): Point {
+  const rect = e.currentTarget.getBoundingClientRect()
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top }
 }

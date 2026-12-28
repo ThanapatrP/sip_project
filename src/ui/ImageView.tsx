@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import type { PointerEventHandler, Ref } from 'react'
+import type { Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { Renderer, type RenderResult, ShaderError } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
@@ -25,14 +25,6 @@ interface Props {
   result: RenderResult
   /** Called after every render, also when nothing about the size changed. */
   onResult(result: RenderResult): void
-  isPanning: boolean
-  handlers: {
-    onPointerDown: PointerEventHandler<HTMLElement>
-    onPointerMove: PointerEventHandler<HTMLElement>
-    onPointerUp: PointerEventHandler<HTMLElement>
-    onPointerCancel: PointerEventHandler<HTMLElement>
-    onLostPointerCapture: PointerEventHandler<HTMLElement>
-  }
 }
 
 // The WebGL canvas, placed by pan/zoom.
@@ -43,7 +35,7 @@ interface Props {
 // the view and the zoom % use one coordinate system, the opened image, and the
 // picture stays in place when its number of pixels changes. After a crop or an
 // extend, the canvas covers only the region that the result shows.
-export function ImageView({ ref, image, view, showOriginal, result, onResult, isPanning, handlers }: Props) {
+export function ImageView({ ref, image, view, showOriginal, result, onResult }: Props) {
   const { bitmap } = image
   const blocks = usePipeline((s) => s.blocks)
   const rendererRef = useRef<Renderer | null>(null)
@@ -134,9 +126,7 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult, is
     <>
       <canvas
         ref={canvasRef}
-        {...handlers}
-        // touch-none: on touch screens, a drag pans the image instead of scrolling the page.
-        className={`absolute top-0 left-0 max-w-none touch-none ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
+        className="absolute top-0 left-0 max-w-none"
         style={{
           // Laid out at the real size, then moved and scaled by the GPU
           // compositor. transform-origin 0 0 makes (x, y) the top-left corner.
@@ -153,7 +143,7 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult, is
         }}
       />
       {error !== null && (
-        <div className="absolute inset-x-4 top-4">
+        <div className="absolute inset-x-4 top-4 cursor-auto select-text">
           {error instanceof ShaderError ? (
             <ShaderErrorPanel error={error} />
           ) : (
