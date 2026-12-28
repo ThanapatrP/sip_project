@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { decodeImage, firstImageFile, type SourceImage, unsupportedMessage } from './sourceImage'
 
-/** Holds the open image and opens new ones from files. */
+/** Shown until the user opens an image, so the effects have something to work on right away. */
+const PLACEHOLDER_URL = `${import.meta.env.BASE_URL}textures/texture.jpg`
+
+async function loadPlaceholder(signal: AbortSignal): Promise<File> {
+  const response = await fetch(PLACEHOLDER_URL, { signal })
+  if (!response.ok) throw new Error(`Couldn't load the placeholder image (${response.status}).`)
+  // The name is shown above the preview, and saved PNGs are named after it.
+  return new File([await response.blob()], 'example.jpg', { type: 'image/jpeg' })
+}
+
+/** Holds the open image and opens new ones from files. Starts with the placeholder image. */
 export function useSourceImage() {
   const [image, setImage] = useState<SourceImage | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -31,6 +41,20 @@ export function useSourceImage() {
       if (id === latestOpen.current) setError((e as Error).message)
     }
   }, [])
+
+  useEffect(() => {
+    const abort = new AbortController()
+    loadPlaceholder(abort.signal).then(
+      (file) => {
+        // Not if the user was faster. If they open something while this is
+        // still decoding, openFiles() already lets the newest one win.
+        if (!abort.signal.aborted && latestOpen.current === 0) openFiles([file])
+      },
+      // Without it the app still works: the preview then asks for an image.
+      () => {},
+    )
+    return () => abort.abort()
+  }, [openFiles])
 
   // A decoded bitmap holds width × height × 4 bytes outside the JS heap,
   // so free the old one as soon as it is replaced (or the app unmounts).
