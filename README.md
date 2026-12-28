@@ -39,3 +39,5 @@ The built-in color palettes were made by others. Thank you!
 | [Borkfest](https://lospec.com/palette-list/borkfest) | 8 | clarigariccus |
 
 Color values come from [Lospec](https://lospec.com/palette-list).
+
+The placeholder image is "Le Superbe" (Kin-Yu, plate 3), engraved by François-Nicolas Martinet for [*Histoire naturelle des dorades de la Chine*](https://publicdomainreview.org/collection/chinese-fishes/) by Louis-Edme Billardon de Sauvigny (1780). Public domain.
