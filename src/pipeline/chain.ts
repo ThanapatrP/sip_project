@@ -43,7 +43,7 @@ export class BlockChain<F> {
   }
 
   /**
-   * Runs the enabled blocks on `source` and returns the last one's output, or
+   * Runs the enabled blocks (without idle ones, see Effect.isIdle) on `source` and returns the last one's output, or
    * `source` itself if there are none. The result belongs to the chain: it
    * stays valid until a later run finishes, or until reset().
    *
@@ -61,7 +61,7 @@ export class BlockChain<F> {
     if (source !== this.source) this.dropCacheFrom(0)
     this.source = source
 
-    const enabled = blocks.filter((block) => block.enabled)
+    const enabled = blocks.filter((block) => block.enabled && !block.effect.isIdle?.(block.params))
     let unchanged = 0
     while (
       unchanged < Math.min(enabled.length, this.cache.length) &&

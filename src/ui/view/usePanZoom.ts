@@ -3,6 +3,9 @@ import type { PointerEvent, RefObject } from 'react'
 import { type Region, WHOLE_IMAGE } from '../../pipeline/frame'
 import { fitView, panBy, pinch, union, wheelZoomFactor, zoomAt, type Point, type Size, type View } from './viewTransform'
 
+/** A press that moves less than this, in CSS pixels, is a tap and not a drag. */
+const TAP_DISTANCE = 6
+
 /**
  * Pan (left-drag, or one finger) and zoom (mouse wheel, trackpad, or two
  * fingers) for the preview.
@@ -10,8 +13,14 @@ import { fitView, panBy, pinch, union, wheelZoomFactor, zoomAt, type Point, type
  * `content` is the opened image, and all positions are measured in its pixels.
  * A new object means a newly opened image, which is fitted to the viewport.
  * `region` is the part of it that the result shows, after crops and extends.
+ * `onTap` gets clicks and taps, as a position in the viewport.
  */
-export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: Size | null, region: Region) {
+export function usePanZoom(
+  viewportRef: RefObject<HTMLElement | null>,
+  content: Size | null,
+  region: Region,
+  onTap?: (at: Point) => void,
+) {
   const [view, setView] = useState<View | null>(null)
   const [isPanning, setIsPanning] = useState(false)
 
@@ -81,6 +90,8 @@ export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: 
   // Where every pressed pointer is: the mouse, or one per finger. A ref, not
   // state: it changes on every move and nothing on screen shows it.
   const pointers = useRef(new Map<number, Point>())
+  // Where the current press started, while it can still become a tap.
+  const tap = useRef<Point | null>(null)
 
   const release = (e: PointerEvent<HTMLElement>) => {
     // The other finger, if there is one, goes on dragging from where it is.
@@ -97,6 +108,8 @@ export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: 
       // Capture: keep receiving moves even when the pointer leaves the viewport
       // or the window, so a fast drag doesn't drop the image halfway.
       e.currentTarget.setPointerCapture(e.pointerId)
+      // A second finger makes it a pinch.
+      tap.current = pointers.current.size === 0 ? pointIn(e) : null
       pointers.current.set(e.pointerId, pointIn(e))
       setIsPanning(true)
     },
@@ -104,6 +117,11 @@ export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: 
       const before = pointers.current.get(e.pointerId)
       if (!before) return
       const after = pointIn(e)
+      if (tap.current) {
+        // Hands shake: the picture stays still until it is clearly a drag.
+        if (Math.hypot(after.x - tap.current.x, after.y - tap.current.y) < TAP_DISTANCE) return
+        tap.current = null
+      }
       // Every finger has its own move events, so one moves while the other stands still.
       const other = [...pointers.current].find(([id]) => id !== e.pointerId)?.[1]
       pointers.current.set(e.pointerId, after)
@@ -113,7 +131,11 @@ export function usePanZoom(viewportRef: RefObject<HTMLElement | null>, content: 
         return other ? pinch(v, [before, other], [after, other]) : panBy(v, after.x - before.x, after.y - before.y)
       })
     },
-    onPointerUp: release,
+    onPointerUp(e: PointerEvent<HTMLElement>) {
+      if (tap.current && pointers.current.has(e.pointerId)) onTap?.(tap.current)
+      tap.current = null
+      release(e)
+    },
     onPointerCancel: release,
     onLostPointerCapture: release,
   }

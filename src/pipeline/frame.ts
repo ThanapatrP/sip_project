@@ -18,6 +18,20 @@ export interface Region extends Size {
 
 export const WHOLE_IMAGE: Region = { x: 0, y: 0, width: 1, height: 1 }
 
+/** A place on the opened image, as fractions of it, like a region: { x: 0, y: 0 } is its top-left corner. */
+export interface ImagePoint {
+  readonly x: number
+  readonly y: number
+}
+
+/** The pixel at `point`, in a frame of size `size` that shows `region`. Outside the frame if the point isn't in the region. */
+export function toPixel(point: ImagePoint, region: Region, size: Size): ImagePoint {
+  return {
+    x: Math.floor(((point.x - region.x) / region.width) * size.width),
+    y: Math.floor(((point.y - region.y) / region.height) * size.height),
+  }
+}
+
 /** The region after cutting `area` (in pixels) out of a frame of size `input` that showed `region`. */
 export function regionOf(area: Region, input: Size, region: Region): Region {
   const scaleX = region.width / input.width

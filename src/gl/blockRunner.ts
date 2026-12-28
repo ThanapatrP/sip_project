@@ -1,10 +1,11 @@
-// The GPU half of running a pipeline: draws one block into a new texture.
+// The GPU half of running a pipeline: draws one block into a new texture. For
+// CPU steps it reads the pixels back, and uploads what the step returns.
 // pipeline/chain.ts decides which blocks to run, and when to free the textures.
 
 import type { Block } from '../pipeline/block'
 import type { ChainHost } from '../pipeline/chain'
 import { MAX_WORKING_SIZE, workingSize } from '../image/sourceImage'
-import type { AnyEffect, ImageSample } from '../pipeline/effect'
+import type { AnyEffect, CpuImage, ImageSample, ShaderPass } from '../pipeline/effect'
 import { type Frame, regionOf, type Size, WHOLE_IMAGE } from '../pipeline/frame'
 import { EffectProgram } from './effectProgram'
 import { SAMPLE_FRAGMENT, SAMPLE_SIZE } from './glsl/sample'
@@ -81,7 +82,8 @@ export class BlockRunner implements ChainHost<GLFrame> {
       // A newer run may have started while we waited, and may have freed `input`.
       if (!isCurrent()) return null
     }
-    const output = this.runSteps(block, input, analysis)
+    const output = await this.runSteps(block, input, analysis, isCurrent)
+    if (!output) return null
     const palette = block.effect.palette?.({ params: block.params, analysis })
     if (!palette) return output
     const meta = {
@@ -92,13 +94,27 @@ export class BlockRunner implements ChainHost<GLFrame> {
     return { ...output, meta }
   }
 
-  private runSteps(block: Block, input: GLFrame, analysis: unknown): GLFrame {
+  /** Only waits for CPU steps. Returns null if a newer run started meanwhile. */
+  private async runSteps(
+    block: Block,
+    input: GLFrame,
+    analysis: unknown,
+    isCurrent: () => boolean,
+  ): Promise<GLFrame | null> {
     let prev = input
     let base = input // what steps get as INPUT
     let result: GLFrame | null = null
     try {
       for (const step of block.effect.steps) {
-        const output = this.runStep(block, analysis, step, prev, base, input)
+        let output: GLFrame
+        if (step.kind === 'cpu') {
+          const data = await step.run(this.readPixels(prev), { params: block.params, analysis, region: prev.region })
+          // `input` may have been freed while we waited.
+          if (!isCurrent()) return null
+          output = this.upload(data, prev, block.effect.name)
+        } else {
+          output = this.runPass(block, analysis, step.pass, prev, base, input)
+        }
         const used = new Set([prev, base])
         prev = output
         if (step.kind === 'gpu' && step.pass.size) base = output
@@ -112,33 +128,55 @@ export class BlockRunner implements ChainHost<GLFrame> {
     }
   }
 
-  private runStep(
+  /** All pixels of a frame, in normal memory. Waits until the GPU has finished everything so far. */
+  private readPixels({ texture, width, height }: GLFrame): CpuImage {
+    const { gl } = this
+    // Reading needs a framebuffer, and the source image has none of its own.
+    const framebuffer = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+    const data = new Uint8ClampedArray(width * height * 4)
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    gl.deleteFramebuffer(framebuffer)
+    return { width, height, data }
+  }
+
+  /** The result of a CPU step as a frame: `input` with other pixels. */
+  private upload(data: Uint8ClampedArray, input: GLFrame, name: string): GLFrame {
+    const { gl } = this
+    const { width, height } = input
+    if (data.length !== width * height * 4) throw new Error(`"${name}" returned an image of the wrong size.`)
+    const target = this.pool.acquire(width, height)
+    gl.bindTexture(gl.TEXTURE_2D, target.texture)
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    input.original.users++
+    return { ...input, texture: target.texture, target }
+  }
+
+  private runPass(
     { id, effect, params }: Block,
     analysis: unknown,
-    step: AnyEffect['steps'][number],
+    pass: ShaderPass<Block['params'], unknown>,
     input: GLFrame,
     base: GLFrame,
     blockInput: Size,
   ): GLFrame {
     const { gl } = this
-    // No effect needs this yet (context.md → CPU steps).
-    if (step.kind === 'cpu') throw new Error(`"${effect.name}" has a CPU step, which the engine can't run yet.`)
-
     // Everything that can fail comes before taking an output from the pool, so
     // there is never a half-finished one to give back.
-    const program = this.program(step.pass.fragment)
+    const program = this.program(pass.fragment)
     const context = {
       params,
       analysis,
       input: { width: input.width, height: input.height },
       blockInput: { width: blockInput.width, height: blockInput.height },
     }
-    const size = step.pass.size?.(context)
+    const size = pass.size?.(context)
     const { width, height } = size ?? input
     if (!isAllowedSize(width) || !isAllowedSize(height)) {
       throw new Error(`"${effect.name}" asked for an output of ${width} × ${height} px.`)
     }
-    const uniforms = step.pass.uniforms({ ...context, width, height })
+    const uniforms = pass.uniforms({ ...context, width, height })
 
     const draw = (prev: WebGLTexture, base: WebGLTexture): RenderTarget => {
       const target = this.pool.acquire(width, height)

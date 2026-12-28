@@ -8,7 +8,7 @@
 // not to guess S from that spot: shared functions such as findPalette() only
 // know some of an effect's params.
 
-import type { FrameMeta, PaletteUse, Size } from './frame'
+import type { FrameMeta, PaletteUse, Region, Size } from './frame'
 import type { ParamSchema, ParamValues } from './params'
 
 export interface Effect<S extends ParamSchema, A = undefined> {
@@ -42,6 +42,8 @@ export interface Effect<S extends ParamSchema, A = undefined> {
    * settings, and passed on if they are locked. undefined: nothing to show.
    */
   palette?(ctx: StepContext<ParamValues<NoInfer<S>>, A>): PaletteUse | undefined
+  /** Whether the block would change nothing with these params. It is then skipped, as if it were off. */
+  isIdle?(params: ParamValues<NoInfer<S>>): boolean
   /**
    * One or more, run in order. Each gets the previous one's output as PREV.
    *
@@ -56,15 +58,34 @@ export interface Effect<S extends ParamSchema, A = undefined> {
 /** Any effect, for code that handles them all alike: the registry and the engine. */
 export type AnyEffect = Effect<ParamSchema, unknown>
 
-/** The CPU kind exists only as a type until an effect needs one (context.md → CPU steps). */
 export type Step<P, A> =
   | { readonly kind: 'gpu'; readonly pass: ShaderPass<P, A> }
-  | { readonly kind: 'cpu'; run(input: ImageData, ctx: StepContext<P, A>): Promise<ImageData> }
+  | CpuStep<P, A>
+
+/**
+ * For work that a shader can't do (context.md → CPU steps). Gets all pixels, and
+ * returns new ones for an image of the same size. The memory of `input.data` is
+ * the step's own, so it can be handed over to a Worker.
+ */
+export interface CpuStep<P, A> {
+  readonly kind: 'cpu'
+  run(input: CpuImage, ctx: CpuContext<P, A>): Promise<Uint8ClampedArray<ArrayBuffer>>
+}
+
+/** All pixels of a frame: sRGB, straight alpha, top row first. */
+export interface CpuImage extends Size {
+  readonly data: Uint8ClampedArray<ArrayBuffer>
+}
 
 export interface StepContext<P, A> {
   readonly params: P
   /** What analyze() returned; undefined for effects without one. */
   readonly analysis: A
+}
+
+export interface CpuContext<P, A> extends StepContext<P, A> {
+  /** Which part of the opened image the input shows. */
+  readonly region: Region
 }
 
 export interface ShaderPass<P, A> {

@@ -49,6 +49,12 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     }
   })
 
+  it('only skips itself if that is on purpose', () => {
+    // An idle block does nothing, so a new block may only be idle if it waits for points.
+    const waits = Object.values(effect.params).some((param) => param.type === 'points')
+    expect(effect.isIdle?.(defaultParams(effect.params)) ?? false).toBe(waits)
+  })
+
   it('only hides params behind values that exist', () => {
     for (const param of Object.values(effect.params)) {
       for (const [name, value] of Object.entries(param.showIf ?? {})) {
