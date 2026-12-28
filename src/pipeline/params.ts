@@ -1,9 +1,11 @@
 // Describing an effect's settings. One description per param drives
 // everything: its control in the UI, its default value, and the TypeScript type
-// of the values the effect receives. Presets store only the values, by name.
+// of the values the effect receives. Presets store only the values, by name
+// (except points, which belong to one image).
 
 import type { Palette } from '../color/palettes'
 import type { RGB } from '../color/rgb'
+import type { ImagePoint } from './frame'
 
 /** What all kinds of params have. */
 interface ParamBase {
@@ -58,7 +60,16 @@ export interface PaletteParam extends ParamBase {
   readonly default: Palette
 }
 
-export type Param = NumberParam | BoolParam | ColorParam | SelectParam | PaletteParam
+/**
+ * Places on the picture, picked by clicking on the preview. They belong to the
+ * opened image: presets leave them out, and opening another image removes them.
+ */
+export interface PointsParam extends ParamBase {
+  readonly type: 'points'
+  readonly default: readonly ImagePoint[]
+}
+
+export type Param = NumberParam | BoolParam | ColorParam | SelectParam | PaletteParam | PointsParam
 
 /** An effect's params by name. The names are what presets store, so renaming one breaks old presets. */
 export type ParamSchema = Readonly<Record<string, Param>>
@@ -74,7 +85,9 @@ export type ParamValue<P extends Param> = P extends NumberParam
         ? P['options'][number] // one of the listed options, e.g. 2 | 4 | 8
         : P extends PaletteParam
           ? Palette
-          : never
+          : P extends PointsParam
+            ? readonly ImagePoint[]
+            : never
 
 /**
  * The values for a whole schema: { strength: { type: 'float', … } } becomes

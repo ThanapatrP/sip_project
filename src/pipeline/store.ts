@@ -47,6 +47,8 @@ interface PipelineState extends RenderInfo, Snapshot {
   readonly future: readonly Snapshot[]
   /** The setting being changed. Until endEdit(), more changes to it belong to the same step. */
   readonly openEdit: { readonly id: string; readonly name: string } | null
+  /** Whether a click on the preview adds a point to the selected block. */
+  readonly isPicking: boolean
 
   /** Adds a block with default settings at the end, and selects it. */
   addBlock(effect: AnyEffect): void
@@ -60,13 +62,16 @@ interface PipelineState extends RenderInfo, Snapshot {
   setRenderInfo(info: RenderInfo): void
   /** Replaces the whole pipeline. */
   openPreset(preset: Preset): void
+  setPicking(isPicking: boolean): void
+  /** For when another image is opened: points only fit the image they were picked on. Can't be undone. */
+  clearPoints(): void
   /** The next change starts a new step, even if it is to the same setting. */
   endEdit(): void
   undo(): void
   redo(): void
 }
 
-/** Settings are numbers, texts, booleans, or (lists of) colors, so comparing them as text is enough. */
+/** Settings are numbers, texts, booleans, or (lists of) colors or points, so comparing them as text is enough. */
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** `past` without its last step if that changed nothing, like a slider dragged away and back again. */
@@ -94,6 +99,33 @@ function restore(state: PipelineState, { blocks, presetInfo }: Snapshot) {
   return { blocks, presetInfo, selectedId: (changed ?? selected ?? blocks.at(-1))?.id ?? null, openEdit: null }
 }
 
+/** The state without any points, also in the steps to undo and redo. */
+function withoutPoints(state: PipelineState) {
+  // Snapshots share the blocks that didn't change between them, and have to go on doing so.
+  const cleared = new Map<Block, Block>()
+  const clear = (block: Block) => {
+    const names = Object.keys(block.params).filter((name) => block.effect.params[name].type === 'points')
+    if (names.every((name) => isSame(block.params[name], []))) return block
+    if (!cleared.has(block)) {
+      cleared.set(block, { ...block, params: { ...block.params, ...Object.fromEntries(names.map((n) => [n, []])) } })
+    }
+    return cleared.get(block)!
+  }
+  const clearAll = <T extends Snapshot>(s: T): T => ({ ...s, blocks: s.blocks.map(clear) })
+
+  // Steps that only changed points now change nothing, so they go.
+  const content = ({ blocks, presetInfo }: Snapshot) => [presetInfo, blocks.map((b) => [b.id, b.enabled, b.params])]
+  const now = clearAll<Snapshot>({ blocks: state.blocks, presetInfo: state.presetInfo })
+  const past = finishedSteps(state).map(clearAll)
+  const future = state.future.map(clearAll)
+  return {
+    ...now,
+    past: past.filter((s, i) => !isSame(content(s), content(past[i + 1] ?? now))),
+    future: future.filter((s, i) => !isSame(content(s), content(future[i + 1] ?? now))),
+    openEdit: null,
+  }
+}
+
 const firstBlock = createBlock(bayerDither)
 
 export const usePipeline = create<PipelineState>()((set) => {
@@ -110,6 +142,7 @@ export const usePipeline = create<PipelineState>()((set) => {
     past: [],
     future: [],
     openEdit: null,
+    isPicking: false,
 
     addBlock: (effect) =>
       set((state) => {
@@ -155,6 +188,10 @@ export const usePipeline = create<PipelineState>()((set) => {
 
     openPreset: ({ info, blocks }) =>
       set((state) => ({ ...newStep(state), blocks, presetInfo: info, selectedId: blocks[0]?.id ?? null })),
+
+    setPicking: (isPicking) => set({ isPicking }),
+
+    clearPoints: () => set(withoutPoints),
 
     endEdit: () => set((state) => (state.openEdit ? { past: finishedSteps(state), openEdit: null } : state)),
 

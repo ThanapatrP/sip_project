@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { exportName } from '../image/exportName'
 import type { RenderResult } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
-import { WHOLE_IMAGE } from '../pipeline/frame'
+import { type ImagePoint, WHOLE_IMAGE } from '../pipeline/frame'
 import { usePipeline } from '../pipeline/store'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
 import { platform } from '../platform'
 import { Button, HoldButton } from './Button'
 import { ImageView, type ImageViewHandle } from './ImageView'
+import { PointMarkers } from './PointMarkers'
 import { useIsSmallScreen } from './useIsSmallScreen'
 import { usePanZoom } from './view/usePanZoom'
+import type { Point } from './view/viewTransform'
 
 interface Props {
   image: SourceImage | null
@@ -20,6 +23,9 @@ interface Props {
 
 /** Until the first render is done. */
 const NO_RESULT: RenderResult = { width: 1, height: 1, region: WHOLE_IMAGE, limitedBlocks: [], usedPalettes: {} }
+
+/** A click this close to a point's dot removes it, in CSS pixels. */
+const MARKER_REACH = 12
 
 function isSame(a: RenderResult, b: RenderResult): boolean {
   return (
@@ -50,11 +56,36 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   // The settings panel shows these, so they go through the store.
   const setRenderInfo = usePipeline((s) => s.setRenderInfo)
   useEffect(() => setRenderInfo(result), [result, setRenderInfo])
-  const { view, isPanning, fit, viewportHandlers } = usePanZoom(viewportRef, image, result.region)
+
+  const block = usePipeline((s) => (s.isPicking ? s.blocks.find((b) => b.id === s.selectedId) : undefined))
+  const setParam = usePipeline((s) => s.setParam)
+  const pointsName = block && Object.keys(block.effect.params).find((name) => block.effect.params[name].type === 'points')
+  const points = block && pointsName ? (block.params[pointsName] as readonly ImagePoint[]) : null
+
+  /** While picking: adds a point, or removes the one that was clicked. */
+  const pick = ({ x, y }: Point) => {
+    if (!block || !pointsName || !points || !view || !image) return
+    const [width, height] = [image.width * view.scale, image.height * view.scale]
+    const distances = points.map((p) => Math.hypot(view.x + p.x * width - x, view.y + p.y * height - y))
+    const nearest = distances.indexOf(Math.min(...distances))
+    if (nearest >= 0 && distances[nearest] <= MARKER_REACH) {
+      setParam(block.id, pointsName, points.toSpliced(nearest, 1))
+      return
+    }
+    const point = { x: (x - view.x) / width, y: (y - view.y) / height }
+    const { region } = result
+    const isInside =
+      point.x >= region.x && point.y >= region.y && point.x < region.x + region.width && point.y < region.y + region.height
+    if (isInside) setParam(block.id, pointsName, [...points, point])
+  }
+  const { view, isPanning, fit, viewportHandlers } = usePanZoom(viewportRef, image, result.region, pick)
 
   const save = async () => {
     if (!image || !imageViewRef.current) return
     setSaveError(null)
+    // Picking hides the later effects, and they belong in the saved picture.
+    // flushSync: starts the render with all of them now, so that toPng() waits for it.
+    flushSync(() => usePipeline.getState().setPicking(false))
     try {
       await platform.saveFile(await imageViewRef.current.toPng(), exportName(image.name))
     } catch (e) {
@@ -115,7 +146,7 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
         // Not without an image: capturing the pointer would keep clicks from the button.
         {...(image && viewportHandlers)}
         // touch-none: fingers move and zoom the picture instead of the page.
-        className={`relative min-h-0 flex-1 overflow-hidden ${image ? `touch-none select-none ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}` : ''}`}
+        className={`relative min-h-0 flex-1 overflow-hidden ${image ? `touch-none select-none ${points ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}` : ''}`}
       >
         {image ? (
           <ImageView
@@ -133,6 +164,8 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
             <p className="text-xs text-neutral-600">{ACCEPTED_FORMATS_LABEL}</p>
           </div>
         )}
+
+        {image && view && points && <PointMarkers points={points} image={image} view={view} />}
 
         {isDragging && (
           <div className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-lg border-2 border-dashed border-neutral-500 bg-neutral-900/80">

@@ -12,6 +12,7 @@ import { halftone } from './halftone'
 import { invert } from './invert'
 import { paletteSnap } from './paletteSnap'
 import { posterize } from './posterize'
+import { replaceColors } from './replaceColors'
 import { stickerOutline } from './stickerOutline'
 import { upscale } from './upscale'
 
@@ -22,6 +23,7 @@ export const EFFECTS: readonly AnyEffect[] = [
   posterize,
   halftone,
   edgeLines,
+  replaceColors,
   chromaKey,
   stickerOutline,
   colorControl,

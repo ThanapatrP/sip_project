@@ -117,6 +117,8 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [ ] 4.11 Crop by dragging the edges on the picture
 - [x] 4.12 Pinch to zoom on touch screens
 - [x] 4.13 Drag a handle to make the effect panel bigger or smaller
+- [x] 4.14 Replace colors: click points on the preview, and the connected area of similar color around each becomes transparent or another color. Includes running CPU steps in the engine
+- [ ] 4.15 Gradient map: brightness becomes a color from a gradient, such as dark = navy, bright = cream
 - [ ] 4.9 Watch one person use it without helping; fix the biggest problem
 
 ## Phase 5: `sip_pass` and the custom shader block
@@ -147,10 +149,7 @@ Web is the main platform. Desktop starts only once the web version is online and
 ## Not scheduled yet
 
 - Image param: an effect setting where you pick an image, such as a paper texture, a custom halftone dot or a reference image for the palette (3.19 saves only its colors; keeping the image too would be an extra option). Start with images shipped with the app and saved in presets by name; the user's own images come after that. **(decide)** how presets store those: embedded, they make a preset file large and too big for a link
-- Background fill: like a bucket tool, but it fills with transparency. Unlike Chroma key, it removes only pixels connected to where the fill starts, so a white shirt can survive on a white wall. Its own block, because it needs a CPU step (flood fill)
-  - Part 1: build the CPU path, and fill from the image's border. No clicking, so it also works in shared presets. Soft edges as in Chroma key, only along the filled area. Measure the speed at 2048 px
-  - Part 2: also fill from points clicked on the preview, for enclosed gaps such as between an arm and the body. Needs a pick mode, because dragging pans. **(decide)** a new `points` param type in the preset format, stored relative to the opened image; points rarely fit another image
-- Pixel sorting: in every row or column, sort the stretches of pixels whose brightness lies within a chosen range, which gives glitchy streaks. Settings: direction, range, what to sort by (brightness, hue or saturation), reverse. Needs a CPU step, like Background fill; whichever comes first builds the CPU path
+- Pixel sorting: in every row or column, sort the stretches of pixels whose brightness lies within a chosen range, which gives glitchy streaks. Settings: direction, range, what to sort by (brightness, hue or saturation), reverse. Needs a CPU step, which the engine can run since Replace colors (4.14)
 - Starter presets: make 3 to 5 that show the effects off. The starter preset picker (4.2) needs them
 - Share links (URL hash or database, still open)
 - JSONC preset export with generated comments

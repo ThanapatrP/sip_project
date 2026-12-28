@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { flushSync } from 'react-dom'
 import { Renderer, type RenderResult, ShaderError } from '../gl'
@@ -37,7 +37,14 @@ interface Props {
 // extend, the canvas covers only the region that the result shows.
 export function ImageView({ ref, image, view, showOriginal, result, onResult }: Props) {
   const { bitmap } = image
-  const blocks = usePipeline((s) => s.blocks)
+  const allBlocks = usePipeline((s) => s.blocks)
+  // While picking points, the picture stops at the block they are for. It would
+  // be hard to pick a spot on a halftone, or on a part that is cropped off later.
+  const lastId = usePipeline((s) => (s.isPicking ? s.selectedId : null))
+  const blocks = useMemo(
+    () => (lastId === null ? allBlocks : allBlocks.slice(0, allBlocks.findIndex((b) => b.id === lastId) + 1)),
+    [allBlocks, lastId],
+  )
   const rendererRef = useRef<Renderer | null>(null)
   const [setupError, setSetupError] = useState<unknown>(null)
   const [renderError, setRenderError] = useState<unknown>(null)
