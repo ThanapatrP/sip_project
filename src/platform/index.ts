@@ -21,7 +21,12 @@ export interface Platform {
   pickFile(accept: readonly string[]): Promise<File | null>
   /** Saves `data` as a file. The web version puts it in the browser's downloads. */
   saveFile(data: Blob, suggestedName: string): Promise<void>
-  /** Starts listening for files dropped on the window. Returns a function that stops listening. */
+  /**
+   * Starts listening for files dropped on the window. Returns a function that stops listening.
+   *
+   * An element that takes files itself, such as the palette setting, calls
+   * preventDefault() on `dragover` and `drop`. The handlers here then leave that drag alone.
+   */
   onFileDrop(handlers: FileDropHandlers): () => void
 }
 

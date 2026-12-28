@@ -3,15 +3,31 @@
 
 import { mainColors } from '../color/mainColors'
 import { srgbToOklab } from '../color/oklab'
-import { MAX_PALETTE, type Palette, PICO8 } from '../color/palettes'
+import { BUILT_IN_PALETTES, MAX_PALETTE, type Palette, PICO8 } from '../color/palettes'
 import type { ImageSample, Uniforms } from '../pipeline/effect'
 import type { FrameMeta, PaletteUse } from '../pipeline/frame'
 import type { ParamSchema, ParamValues } from '../pipeline/params'
 
 export const PALETTE_PARAMS = {
-  palette: { type: 'select', label: 'Palette', options: ['image', 'pico-8'], default: 'image' },
-  colors: { type: 'int', label: 'Colors', min: 2, max: MAX_PALETTE, default: 8, showIf: { palette: 'image' } },
-  // Later blocks that take their colors from the image use this block's instead (context.md → Metadata rules).
+  paletteFrom: {
+    type: 'select',
+    label: 'Palette',
+    options: ['extract', 'built-in', 'custom'],
+    optionLabels: { extract: 'Image Extract', 'built-in': 'Built-in Palette', custom: 'Custom Palette' },
+    default: 'extract',
+  },
+  // One of these three shows, depending on the choice above.
+  colors: { type: 'int', label: 'Colors to extract', min: 2, max: MAX_PALETTE, default: 8, showIf: { paletteFrom: 'extract' } },
+  builtIn: {
+    type: 'select',
+    label: 'Palette name',
+    options: ['pico-8'],
+    optionLabels: { 'pico-8': 'PICO-8' },
+    default: 'pico-8',
+    showIf: { paletteFrom: 'built-in' },
+  },
+  palette: { type: 'palette', label: 'Colors', default: PICO8, showIf: { paletteFrom: 'custom' } },
+  // Later blocks that extract their colors from the image use this block's instead (context.md → Metadata rules).
   lock: { type: 'bool', label: 'Lock palette for later blocks', default: false },
 } as const satisfies ParamSchema
 
@@ -19,13 +35,15 @@ type PaletteParams = ParamValues<typeof PALETTE_PARAMS>
 
 /** An effect's analyze(): the colors to use. */
 export function findPalette(input: ImageSample, params: Omit<PaletteParams, 'lock'>, meta: FrameMeta) {
-  if (params.palette === 'pico-8') return { colors: PICO8, isReused: false }
+  // A palette the user chose stays, also after a lock.
+  if (params.paletteFrom === 'built-in') return { colors: BUILT_IN_PALETTES[params.builtIn], isReused: false }
+  if (params.paletteFrom === 'custom') return { colors: params.palette, isReused: false }
   if (meta.palette) return { colors: meta.palette, isReused: true }
   return { colors: mainColors(input, params.colors), isReused: false }
 }
 
 /** The params findPalette() looks at. */
-export const FIND_PALETTE_PARAMS = ['palette', 'colors'] as const
+export const FIND_PALETTE_PARAMS = ['paletteFrom', 'colors', 'builtIn', 'palette'] as const
 
 export type FoundPalette = ReturnType<typeof findPalette>
 

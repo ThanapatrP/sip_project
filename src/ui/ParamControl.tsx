@@ -1,5 +1,7 @@
+import type { Palette } from '../color/palettes'
 import { hexToRgb, type RGB, rgbToHex } from '../color/rgb'
 import type { Param, ParamValue } from '../pipeline/params'
+import { PaletteControl } from './PaletteControl'
 import { Slider } from './Slider'
 
 interface Props {
@@ -66,12 +68,15 @@ export function ParamControl({ param, value, onChange }: Props) {
           >
             {param.options.map((option, i) => (
               <option key={option} value={i}>
-                {option}
+                {param.optionLabels?.[option] ?? option}
               </option>
             ))}
           </select>
         </label>
       )
+
+    case 'palette':
+      return <PaletteControl label={param.label} value={value as Palette} onChange={onChange} />
   }
 }
 

@@ -223,6 +223,7 @@ Each param is described once, and its control, default value and TypeScript type
 | `bool` | checkbox | `true` / `false` |
 | `color` | color picker | `[r, g, b]`, sRGB 0–1 |
 | `select` | dropdown | one of its `options` (built-in effects only: `sip_pass` has no hint for it) |
+| `palette` | swatches, and a place to drop an image to take the colors from | list of 1 to 32 colors, each `[r, g, b]`, sRGB 0–1 |
 
 A number can have a unit (`%`, `px` or `°`), and any param can be hidden while it does nothing, depending on other params (`showIf`). Hidden values are still saved.
 
@@ -254,7 +255,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 
 ### Metadata rules
 - **Default: compute on request.** A block that needs a palette (built-in Palette snap, or a Custom shader with `uses palette;`) gets one computed from **its own input**, cached per frame. Always accurate; costs one readback per block that needs it.
-- **Lock (explicit):** a palette block can "lock palette", publishing its palette to `meta`; later blocks reuse it instead of recomputing (e.g. extract at block 2, reuse at the end). Palette snap and Bayer dither both have this option. A block that is set to a fixed palette (PICO-8) keeps that one. Never the default, because carried-forward metadata goes stale when blocks in between change the colors.
+- **Lock (explicit):** a palette block can "lock palette", publishing its palette to `meta`; later blocks reuse it instead of recomputing (e.g. extract at block 2, reuse at the end). Palette snap and Bayer dither both have this option. A block that is set to a built-in or custom palette keeps that one. Never the default, because carried-forward metadata goes stale when blocks in between change the colors.
 
 ### Caching and performance
 - Cache each block's output texture. When block N changes, re-run from N onward; blocks before it are reused.
@@ -290,6 +291,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 - [x] Desktop: Tauri 2; macOS `.dmg` (ad-hoc signed, not notarized), Windows `.exe` (unsigned NSIS installer)
 - [x] Block model: Built-in blocks + Custom shader block, each passing a Frame (image + size + metadata) to the next
 - [x] Palette source: the block's own input by default; "lock palette" is an explicit option
+- [x] Custom palette from a dropped image: the preset saves only the extracted colors, not the image
 - [x] `shader_type` name: `sip_pass`
 - [ ] Built-in function library: which helpers beyond `srgb_to_linear` / `srgb_to_oklab`, and naming (e.g. `sip_` prefix)
 - [x] How a step receives the `analyze()` result: as `analysis`, next to `params` (see Pipeline architecture → Frames)
@@ -334,3 +336,6 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-25 — Steps of a built-in effect can read `INPUT`, the picture their block started with — Edge lines and Sticker outline draw on the picture after steps that replaced it.
 - 2026-12-25 — k-means picks its starting colors with a fixed rule instead of randomly — the same image always gives the same palette, without using the preset's `seed`.
 - 2026-12-25 — New effect: Chroma key — normal photos have no transparency, which Sticker outline needs. By default it removes the most common color along the image's border, so it works without picking a color.
+- 2026-12-28 — A custom palette comes from an image the user drops on the block, and the preset saves only the extracted colors, not the image — presets stay small enough for a link, and the reference picture isn't shared; cost: changing the number of colors after reopening a preset means dropping the image again.
+- 2026-12-28 — While SIP is in development, changes may break saved presets: params and options can be renamed freely, with no conversion of old files — nobody depends on old presets yet, so clear names matter more.
+- 2026-12-28 — Palette setting: Image Extract, Built-in Palette or Custom Palette, each with its own setting below it (number of colors, palette name, list of colors). Presets store options by name, not by position — clearer in code, and reordering a dropdown can't change what a preset means.
