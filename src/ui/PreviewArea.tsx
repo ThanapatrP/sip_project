@@ -72,9 +72,9 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   return (
     <div className="flex h-full flex-col">
       {image && (
-        <div className="flex items-center justify-between gap-4 border-b border-neutral-800 px-4 py-2 text-sm">
+        <div className="flex items-center justify-between gap-4 border-b border-neutral-800 px-3 py-2 text-sm desktop:px-4">
           {/* No room for it on a phone. */}
-          <span className="hidden truncate text-neutral-400 md:inline">
+          <span className="hidden truncate text-neutral-400 desktop:inline">
             {image.name} · {image.width} × {image.height} px
             {result !== NO_RESULT && (result.width !== image.width || result.height !== image.height) && (
               <span
@@ -86,9 +86,9 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
               </span>
             )}
           </span>
-          <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 md:w-auto md:flex-nowrap">
+          <div className="flex w-full shrink-0 flex-wrap items-center justify-between gap-2 desktop:w-auto desktop:flex-nowrap">
             {view && (
-              <span className="hidden w-14 text-right md:inline text-neutral-400 tabular-nums">
+              <span className="hidden w-14 text-right desktop:inline text-neutral-400 tabular-nums">
                 {Math.round(view.scale * 100)}%
               </span>
             )}

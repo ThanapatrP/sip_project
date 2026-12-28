@@ -112,7 +112,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [ ] 4.5 Empty, loading and error states
 - [ ] 4.6 Recover when the GPU context is lost
 - [ ] 4.7 Keyboard use and focus states
-- [x] 4.8 Small window sizes: on phones, the preview on top and the blocks below, with a block's settings in a window over the bottom half
+- [x] 4.8 Small window sizes: on phones, the preview on top and the blocks below (left and right on its side), with a block's settings in a window over the blocks' half
 - [ ] 4.10 Design the message for a size setting that is limited by the 2048 px cap (now a red line under the settings)
 - [ ] 4.11 Crop by dragging the edges on the picture
 - [x] 4.12 Pinch to zoom on touch screens

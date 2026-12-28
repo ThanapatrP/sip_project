@@ -16,8 +16,9 @@ import { usePipeline } from './pipeline/store'
 // selected block, like Photoshop's Layers + Properties panels.
 //
 // On a phone that is too narrow, so there the preview is the top half and the
-// block list the bottom half. Tapping a block opens its settings in a window
-// over the bottom half only, so the preview is never covered.
+// block list the bottom half, or left and right when the phone is on its side.
+// Tapping a block opens its settings in a window over the block list's half
+// only, so the preview is never covered.
 function App() {
   const { image, error, openFiles } = useSourceImage()
   const [isDragging, setIsDragging] = useState(false)
@@ -39,8 +40,8 @@ function App() {
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-neutral-900 text-neutral-200 md:flex-row">
-      <main className="h-1/2 min-w-0 md:h-full md:w-[70%]">
+    <div className="flex h-dvh flex-col bg-neutral-900 text-neutral-200 landscape:flex-row desktop:flex-row">
+      <main className="h-1/2 min-w-0 landscape:h-full landscape:w-1/2 desktop:h-full desktop:w-[70%]">
         <PreviewArea
           image={image}
           error={error}
@@ -48,7 +49,7 @@ function App() {
           onOpenClick={pickImage}
         />
       </main>
-      <aside className="relative flex h-1/2 min-w-0 flex-col border-t border-neutral-800 bg-neutral-950 md:h-full md:w-[30%] md:border-t-0 md:border-l">
+      <aside className="relative flex h-1/2 min-w-0 flex-col border-t border-neutral-800 bg-neutral-950 landscape:h-full landscape:w-1/2 landscape:border-t-0 landscape:border-l desktop:h-full desktop:w-[30%] desktop:border-t-0 desktop:border-l">
         <div className="flex min-h-0 flex-1 flex-col" inert={isSmall && popup !== null}>
           <PipelinePanel
             onOpenBlock={() => isSmall && setPopup('settings')}
