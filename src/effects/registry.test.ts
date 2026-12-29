@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_STOPS, MIN_STOPS } from '../color/gradient'
-import { defaultParams } from '../pipeline/params'
+import { WHOLE_IMAGE } from '../pipeline/frame'
+import { defaultParams, isShown } from '../pipeline/params'
 import { EFFECTS, findEffect } from './registry'
 
 const SIZE = { width: 200, height: 100 }
@@ -58,8 +59,9 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
 
   it('only skips itself if that is on purpose', () => {
     // An idle block does nothing, so a new block may only be idle if it waits for points.
-    const waits = Object.values(effect.params).some((param) => param.type === 'points')
-    expect(effect.isIdle?.(defaultParams(effect.params)) ?? false).toBe(waits)
+    const params = defaultParams(effect.params)
+    const waits = Object.values(effect.params).some((param) => param.type === 'points' && isShown(param, params))
+    expect(effect.isIdle?.(params) ?? false).toBe(waits)
   })
 
   it('only hides params behind values that exist', () => {
@@ -67,8 +69,10 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
       for (const [name, value] of Object.entries(param.showIf ?? {})) {
         const other = effect.params[name]
         expect(other).toBeDefined()
-        if (other.type === 'select') expect(other.options).toContain(value)
-        else expect(typeof value).toBe(typeof other.default)
+        for (const each of [value].flat()) {
+          if (other.type === 'select') expect(other.options).toContain(each)
+          else expect(typeof each).toBe(typeof other.default)
+        }
       }
     }
   })
@@ -108,6 +112,23 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
     })
     await analyze(SAMPLE, params, {})
     for (const name of read) expect(analyzeParams).toContain(name)
+  })
+
+  it('lists every param that a CPU step looks at', () => {
+    for (const step of effect.steps) {
+      if (step.kind !== 'cpu' || !step.uses) continue
+      const read = new Set<string | symbol>()
+      const params = new Proxy(defaultParams(effect.params), {
+        get(target, name) {
+          read.add(name)
+          return Reflect.get(target, name)
+        },
+      })
+      // There are no Workers here, so the run itself fails, after reading its params.
+      const image = { width: 1, height: 1, data: new Uint8ClampedArray(4) }
+      void step.run(image, { params, analysis: undefined, region: WHOLE_IMAGE }).catch(() => {})
+      expect([...read].sort()).toEqual([...step.uses].sort())
+    }
   })
 
   it('only sets uniforms that its shader declares', async () => {

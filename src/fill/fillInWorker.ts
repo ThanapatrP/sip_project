@@ -47,7 +47,7 @@ function createWorker(): Worker {
   created.onerror = () => {
     created.terminate()
     worker = null
-    running?.reject(new Error("Couldn't replace the colors. Try again, or reload the page."))
+    running?.reject(new Error("Couldn't fill the picked areas. Try again, or reload the page."))
     startNext()
   }
   return created
