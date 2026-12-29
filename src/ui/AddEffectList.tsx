@@ -1,12 +1,11 @@
 import { EFFECTS } from '../effects/registry'
 import type { AnyEffect } from '../pipeline/effect'
 
-// The effects to choose from after pressing "Add effect". It opens inside the
-// panel instead of floating over it, so there is nothing to position and it
-// works the same with a mouse, a finger or the keyboard.
+// The effects to choose from after pressing "Add effect": in a dropdown under the
+// buttons (PipelinePanel.tsx), or in a window on phones (App.tsx).
 export function AddEffectList({ onPick }: { onPick(effect: AnyEffect): void }) {
   return (
-    <ul aria-label="Effects to add" className="mb-3 rounded-md border border-neutral-800 bg-neutral-900 p-1">
+    <ul aria-label="Effects to add" className="min-h-0 overflow-y-auto rounded-md border border-neutral-700 bg-neutral-900 p-1">
       {EFFECTS.map((effect) => (
         <li key={effect.id}>
           <button
