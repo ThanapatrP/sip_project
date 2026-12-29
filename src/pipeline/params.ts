@@ -8,14 +8,17 @@ import type { Palette } from '../color/palettes'
 import type { RGB } from '../color/rgb'
 import type { ImagePoint } from './frame'
 
+type ShowIfValue = string | number | boolean
+
 /** What all kinds of params have. */
 interface ParamBase {
   readonly label: string
   /**
    * Shows the control only while other params have these values, for settings
    * that do nothing otherwise. The value itself is kept, and saved in presets.
+   * A list means any of its values.
    */
-  readonly showIf?: Readonly<Record<string, string | number | boolean>>
+  readonly showIf?: Readonly<Record<string, ShowIfValue | readonly ShowIfValue[]>>
 }
 
 /** Shown as a slider. */
@@ -113,5 +116,7 @@ export function defaultParams<S extends ParamSchema>(schema: S): ParamValues<S> 
 
 /** Whether a param's control has any effect right now (see `showIf`). */
 export function isShown(param: Param, params: ParamValues<ParamSchema>): boolean {
-  return Object.entries(param.showIf ?? {}).every(([name, value]) => params[name] === value)
+  return Object.entries(param.showIf ?? {}).every(([name, value]) =>
+    [value].flat().includes(params[name] as ShowIfValue),
+  )
 }

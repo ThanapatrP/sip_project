@@ -69,6 +69,13 @@ export type Step<P, A> =
  */
 export interface CpuStep<P, A> {
   readonly kind: 'cpu'
+  /** Whether the step isn't needed with these params. The next step then gets this one's input. Never for all steps of an effect. */
+  isIdle?(params: P): boolean
+  /**
+   * For a block's first step: the params that run() looks at. While these and the
+   * input stay the same, other changes reuse the last result. Left out: always runs.
+   */
+  readonly uses?: readonly (keyof P & string)[]
   run(input: CpuImage, ctx: CpuContext<P, A>): Promise<Uint8ClampedArray<ArrayBuffer>>
 }
 

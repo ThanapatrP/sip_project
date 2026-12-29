@@ -27,8 +27,8 @@ export function PointsControl({ label, value, onChange }: Props) {
   }, [isPicking, setPicking])
 
   const hint = isPicking
-    ? 'Click the areas to replace. Click a dot to remove it. Later effects are hidden until you are done.'
-    : 'No points yet, so this effect does nothing. Pick the areas to replace on the picture.'
+    ? 'Click the areas to change. Click a dot to remove it. Later effects are hidden until you are done.'
+    : 'No points yet, so this effect does nothing. Pick the areas to change on the picture.'
 
   return (
     <div className="text-sm text-neutral-300">
