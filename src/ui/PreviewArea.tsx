@@ -4,12 +4,15 @@ import { exportName } from '../image/exportName'
 import type { RenderResult } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
 import { type ImagePoint, WHOLE_IMAGE } from '../pipeline/frame'
-import { usePipeline } from '../pipeline/store'
+import { onEdit, usePipeline } from '../pipeline/store'
 import { ACCEPTED_FORMATS_LABEL } from '../image/sourceImage'
+import type { Opening } from '../image/useSourceImage'
 import { platform } from '../platform'
 import { Button, HoldButton } from './Button'
 import { ImageView, type ImageViewHandle } from './ImageView'
+import { BusyMessage, ErrorMessage } from './Message'
 import { PointMarkers } from './PointMarkers'
+import { RenderError } from './RenderError'
 import { useIsSmallScreen } from './useIsSmallScreen'
 import { usePanZoom } from './view/usePanZoom'
 import type { Point } from './view/viewTransform'
@@ -17,6 +20,8 @@ import type { Point } from './view/viewTransform'
 interface Props {
   image: SourceImage | null
   error: string | null
+  onClearError(): void
+  opening: Opening
   isDragging: boolean
   onOpenClick(): void
 }
@@ -42,13 +47,22 @@ function isSame(a: RenderResult, b: RenderResult): boolean {
 
 // The canvas area: a slim bar with the file info and view controls, the image
 // below it (drag to pan, scroll to zoom), or an empty state asking for an image.
-export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
+export function PreviewArea({ image, error, onClearError, opening, isDragging, onOpenClick }: Props) {
   const isSmall = useIsSmallScreen()
   const viewportRef = useRef<HTMLDivElement>(null)
   const imageViewRef = useRef<ImageViewHandle>(null)
   const [showOriginal, setShowOriginal] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
   // Remembers which image it belongs to, so it disappears when another one is opened.
   const [saveError, setSaveError] = useState<{ image: SourceImage; message: string } | null>(null)
+  const clearErrors = () => {
+    setSaveError(null)
+    onClearError()
+  }
+  useEffect(() => onEdit(() => setSaveError(null)), [])
+  // Doesn't go away by itself: the browser would have to change.
+  const [setupError, setSetupError] = useState<unknown>(null)
+  const isWorking = image !== null && setupError === null
   const [result, setResult] = useState<RenderResult>(NO_RESULT)
   // Keeps the old object if nothing changed, so that dragging most sliders
   // doesn't re-render this component on every step.
@@ -81,8 +95,9 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
   const { view, isPanning, fit, viewportHandlers } = usePanZoom(viewportRef, image, result.region, pick)
 
   const save = async () => {
-    if (!image || !imageViewRef.current) return
-    setSaveError(null)
+    if (!image || !imageViewRef.current || isSaving) return
+    clearErrors()
+    setIsSaving(true)
     // Picking hides the later effects, and they belong in the saved picture.
     // flushSync: starts the render with all of them now, so that toPng() waits for it.
     flushSync(() => usePipeline.getState().setPicking(false))
@@ -90,15 +105,15 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
       await platform.saveFile(await imageViewRef.current.toPng(), exportName(image.name))
     } catch (e) {
       setSaveError({ image, message: (e as Error).message })
+    } finally {
+      setIsSaving(false)
     }
   }
 
   const message = error ?? (saveError?.image === image ? saveError?.message : null)
-  const alert = (
-    <p role="alert" className="rounded-md bg-red-950/90 px-3 py-2 text-sm text-red-200">
-      {message}
-    </p>
-  )
+  const alert = <ErrorMessage onClose={clearErrors}>{message}</ErrorMessage>
+  // Without an image, the text in the middle says that the example is loading.
+  const busy = isSaving ? 'Saving…' : opening === 'file' ? 'Opening…' : null
 
   return (
     <div className="flex h-full flex-col">
@@ -126,15 +141,20 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
             <HoldButton
               isHeld={showOriginal}
               onHeldChange={setShowOriginal}
+              disabled={!isWorking}
               title="Hold to see the image without the effects"
             >
               Hold for original
             </HoldButton>
-            <Button onClick={fit} title="Center the image and fit it to the preview">
+            <Button onClick={fit} disabled={!isWorking} title="Center the image and fit it to the preview">
               Fit
             </Button>
             <Button onClick={onOpenClick}>{isSmall ? 'Open' : 'Open image…'}</Button>
-            <Button onClick={save} title={`Save the result at ${result.width} × ${result.height} px`}>
+            <Button
+              onClick={save}
+              disabled={!isWorking}
+              title={isWorking ? `Save the result at ${result.width} × ${result.height} px` : undefined}
+            >
               {isSmall ? 'Save' : 'Save PNG'}
             </Button>
           </div>
@@ -144,11 +164,17 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
       <div
         ref={viewportRef}
         // Not without an image: capturing the pointer would keep clicks from the button.
-        {...(image && viewportHandlers)}
+        {...(isWorking && viewportHandlers)}
         // touch-none: fingers move and zoom the picture instead of the page.
-        className={`relative min-h-0 flex-1 overflow-hidden ${image ? `touch-none select-none ${points ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}` : ''}`}
+        className={`relative min-h-0 flex-1 overflow-hidden ${isWorking ? `touch-none select-none ${points ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}` : ''}`}
       >
-        {image ? (
+        {setupError !== null ? (
+          <div className="absolute inset-0 flex items-center justify-center p-4">
+            <div className="max-h-full max-w-md overflow-y-auto">
+              <RenderError error={setupError} />
+            </div>
+          </div>
+        ) : image ? (
           <ImageView
             ref={imageViewRef}
             image={image}
@@ -156,20 +182,33 @@ export function PreviewArea({ image, error, isDragging, onOpenClick }: Props) {
             showOriginal={showOriginal}
             result={result}
             onResult={updateResult}
+            onSetupError={setSetupError}
           />
         ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
-            <p className="text-sm text-neutral-400">Drop an image here, or</p>
+          // The key restarts the delay of appear-late: a quick start shows nothing before the example.
+          <div
+            key={opening === 'example' ? 'example' : 'empty'}
+            className={`absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center ${opening === 'example' ? 'animate-appear-late' : ''}`}
+          >
+            <p className="text-sm text-neutral-400">
+              {opening === 'example' ? 'Loading example…' : 'Drop an image here, or'}
+            </p>
             <Button onClick={onOpenClick}>Open image…</Button>
             <p className="text-xs text-neutral-600">{ACCEPTED_FORMATS_LABEL}</p>
           </div>
         )}
 
-        {image && view && points && <PointMarkers points={points} image={image} view={view} />}
+        {isWorking && view && points && <PointMarkers points={points} image={image} view={view} />}
 
         {isDragging && (
           <div className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-lg border-2 border-dashed border-neutral-500 bg-neutral-900/80">
             <p className="text-sm text-neutral-200">Drop to open</p>
+          </div>
+        )}
+
+        {busy && (
+          <div className="pointer-events-none absolute inset-x-4 top-4 flex justify-center">
+            <BusyMessage>{busy}</BusyMessage>
           </div>
         )}
 

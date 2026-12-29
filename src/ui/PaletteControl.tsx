@@ -1,11 +1,13 @@
-import { type DragEvent, useRef, useState } from 'react'
+import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { mainColors } from '../color/mainColors'
 import { MAX_PALETTE, type Palette } from '../color/palettes'
 import { sampleBitmap } from '../gl'
 import { ACCEPTED_IMAGE_TYPES, decodeImage, firstImageFile, unsupportedMessage } from '../image/sourceImage'
 import type { ImageSample } from '../pipeline/effect'
+import { onEdit } from '../pipeline/store'
 import { platform } from '../platform'
 import { Button } from './Button'
+import { ErrorMessage } from './Message'
 import { Slider } from './Slider'
 import { Swatches } from './Swatches'
 
@@ -36,6 +38,7 @@ export function PaletteControl({ label, value, onChange }: Props) {
   const count = origin?.count ?? 8
   const [isOver, setIsOver] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useEffect(() => onEdit(() => setError(null)), [])
   // Decoding is async: if a second image is dropped meanwhile, only the newest counts.
   const latest = useRef(0)
 
@@ -97,18 +100,14 @@ export function PaletteControl({ label, value, onChange }: Props) {
         className={`flex flex-col items-center gap-2 rounded-md border border-dashed p-3 text-center ${isOver ? 'border-neutral-300 bg-neutral-800' : 'border-neutral-700'}`}
       >
         <p className="max-w-full truncate text-neutral-400">
-          {source ? `Colors from ${source.name}` : 'Drop an image to use its colors, or'}
+          {isLoading ? 'Opening…' : source ? `Colors from ${source.name}` : 'Drop an image to use its colors, or'}
         </p>
         <Button onClick={choose}>{source ? 'Choose another…' : 'Choose image…'}</Button>
       </div>
       {source && (
         <Slider label="Colors to take" value={count} min={2} max={MAX_PALETTE} step={1} onChange={(next) => apply({ ...source, count: next })} />
       )}
-      {error && (
-        <p role="alert" className="text-red-400">
-          {error}
-        </p>
-      )}
+      {error && <ErrorMessage onClose={() => setError(null)}>{error}</ErrorMessage>}
     </div>
   )
 }

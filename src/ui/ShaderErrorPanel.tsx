@@ -1,4 +1,5 @@
 import type { ShaderError } from '../gl'
+import { ErrorMessage } from './Message'
 
 const TITLE = {
   vertex: "Vertex shader didn't compile",
@@ -11,7 +12,7 @@ export function ShaderErrorPanel({ error }: { error: ShaderError }) {
   const lines = error.source?.split('\n')
 
   return (
-    <div role="alert" className="rounded-md border border-red-900 bg-red-950/60 p-3 text-sm text-red-100">
+    <ErrorMessage>
       <p className="mb-2 font-medium">{TITLE[error.stage]}</p>
       {error.diagnostics.length === 0 ? (
         // Some drivers return an empty log; say so instead of showing nothing.
@@ -38,6 +39,6 @@ export function ShaderErrorPanel({ error }: { error: ShaderError }) {
           })}
         </ul>
       )}
-    </div>
+    </ErrorMessage>
   )
 }

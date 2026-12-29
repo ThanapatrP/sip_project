@@ -109,7 +109,7 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [ ] 4.2 Starter preset picker with thumbnails
 - [x] 4.3 Zoom and pan the canvas
 - [x] 4.4 Undo and redo
-- [ ] 4.5 Empty, loading and error states
+- [x] 4.5 Empty, loading and error states
 - [ ] 4.6 Recover when the GPU context is lost
 - [ ] 4.7 Keyboard use and focus states
 - [x] 4.8 Small window sizes: on phones, the preview on top and the blocks below (left and right on its side), with a block's settings in a window over the blocks' half
@@ -149,6 +149,7 @@ Web is the main platform. Desktop starts only once the web version is online and
 
 ## Not scheduled yet
 
+- UI design: rethink how the app looks and feels. Still vague: first decide what it covers. Settle it before the visual pass (4.1), which it may replace
 - Image param: an effect setting where you pick an image, such as a paper texture, a custom halftone dot or a reference image for the palette (3.19 saves only its colors; keeping the image too would be an extra option). Start with images shipped with the app and saved in presets by name; the user's own images come after that. **(decide)** how presets store those: embedded, they make a preset file large and too big for a link
 - Pixel sorting: in every row or column, sort the stretches of pixels whose brightness lies within a chosen range, which gives glitchy streaks. Settings: direction, range, what to sort by (brightness, hue or saturation), reverse. Needs a CPU step, which the engine can run since Replace colors (4.14)
 - Starter presets: make 3 to 5 that show the effects off. The starter preset picker (4.2) needs them

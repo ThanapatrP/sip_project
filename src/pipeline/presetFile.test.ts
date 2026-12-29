@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { colorControl } from '../effects/colorControl'
 import { createBlock } from './block'
-import { presetFileName, presetFromText, presetToText } from './presetFile'
+import { firstPresetFile, presetFileName, presetFromText, presetToText } from './presetFile'
 
 describe('preset files', () => {
   it('can open what it saved', () => {
@@ -29,6 +29,14 @@ describe('preset files', () => {
     ['something that is not JSON', 'hello', /Line 1: invalid symbol/],
   ])('points at the line for %s', (_, text, message) => {
     expect(() => presetFromText(text)).toThrow(message)
+  })
+
+  it('finds the preset among dropped files by its name', () => {
+    const file = (name: string) => new File([], name)
+    const [photo, preset, plain] = [file('photo.png'), file('Look.SIP.JSONC'), file('look.json')]
+    expect(firstPresetFile([photo, preset, plain])).toBe(preset)
+    expect(firstPresetFile([plain])).toBe(plain)
+    expect(firstPresetFile([photo, file('json')])).toBeUndefined()
   })
 
   it('makes a safe file name', () => {

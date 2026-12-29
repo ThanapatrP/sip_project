@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { PRESET_FILE_TYPES, presetFileName, presetFromText, presetToText } from '../pipeline/presetFile'
 import { usePipeline } from '../pipeline/store'
-import { platform } from '../platform'
 import { AddEffectList } from './AddEffectList'
 import { BlockList } from './BlockList'
 import { Button } from './Button'
+import { ErrorMessage } from './Message'
 import { PanelSection } from './PanelSection'
 import { UndoButtons } from './UndoButtons'
+import type { PresetFile } from './usePresetFile'
 
 interface Props {
+  presetFile: PresetFile
   /** A block was clicked, which also selected it. */
   onOpenBlock(): void
   /** Shows the effects to choose from somewhere else. Left out: they open inside this panel. */
@@ -17,11 +18,10 @@ interface Props {
 
 // The block list. Unlike Photoshop layers, it reads top to bottom: the first
 // block gets the source image, and the last block's output is what you see.
-export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
+export function PipelinePanel({ presetFile, onOpenBlock, onAddEffect }: Props) {
   const isEmpty = usePipeline((s) => s.blocks.length === 0)
   const presetInfo = usePipeline((s) => s.presetInfo)
   const addBlock = usePipeline((s) => s.addBlock)
-  const openPreset = usePipeline((s) => s.openPreset)
   const [isOpen, setIsAdding] = useState(false)
   const isAdding = isOpen && !onAddEffect
   const actions = useRef<HTMLDivElement>(null)
@@ -48,32 +48,6 @@ export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
     }
   }, [isAdding])
 
-  const [error, setError] = useState<string | null>(null)
-
-  const open = async () => {
-    const file = await platform.pickFile(PRESET_FILE_TYPES)
-    if (!file) return
-    try {
-      // If anything is wrong with the file this throws first, so the current pipeline stays as it is.
-      openPreset(presetFromText(await file.text()))
-      setError(null)
-    } catch (e) {
-      setError(`Couldn't open "${file.name}". ${(e as Error).message}`)
-    }
-  }
-
-  const save = async () => {
-    // Read at the moment of saving, so this component doesn't re-render on every slider step.
-    const { blocks } = usePipeline.getState()
-    const text = presetToText({ info: presetInfo, blocks })
-    try {
-      await platform.saveFile(new Blob([text], { type: 'application/json' }), presetFileName(presetInfo.name))
-      setError(null)
-    } catch (e) {
-      setError(`Couldn't save the preset. ${(e as Error).message}`)
-    }
-  }
-
   return (
     <PanelSection
       title="Pipeline"
@@ -81,10 +55,10 @@ export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
       wrap
       action={
         <div ref={actions} className="flex flex-wrap gap-2">
-          <Button onClick={open} title="Replace the pipeline with one from a preset file">
+          <Button onClick={presetFile.pick} title="Replace the pipeline with one from a preset file">
             Open preset…
           </Button>
-          <Button onClick={save} title="Save the pipeline as a preset file, without the image">
+          <Button onClick={presetFile.save} title="Save the pipeline as a preset file, without the image">
             Save preset
           </Button>
           <Button onClick={onAddEffect ?? (() => setIsAdding(!isAdding))} expanded={isAdding}>
@@ -105,10 +79,10 @@ export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
         )
       }
     >
-      {error && (
-        <p role="alert" className="mb-3 rounded-md bg-red-950/90 px-3 py-2 text-sm break-words text-red-200">
-          {error}
-        </p>
+      {presetFile.error && (
+        <div className="mb-3">
+          <ErrorMessage onClose={presetFile.clearError}>{presetFile.error}</ErrorMessage>
+        </div>
       )}
       {presetInfo.name && (
         <p className="mb-2 truncate text-sm text-neutral-400" title={presetInfo.note}>

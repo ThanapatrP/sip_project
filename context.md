@@ -356,3 +356,6 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-29 — Gradient map and Gradient are two separate effects — they share only the color lookup; angle, shape and where to apply it mean nothing for a gradient map.
 - 2026-12-29 — Gradient can be limited to one color, to picked areas (the flood fill of Replace colors) or to transparent areas — matching by color alone also changes similar colors elsewhere, like Chroma key does. Overlay is the default blend, because normal hides the whole picture.
 - 2026-12-29 — Sticker outline goes around everything that is at least 5% visible, not 50% — fainter rim pixels stayed see-through where the border didn't reach them. This means a soft shadow gets a solid backing too, like on a real sticker.
+- 2026-12-29 — Error messages can be closed, and disappear at the next edit. Not the ones about a problem that is still there, like a missing WebGL2 — closing those would only hide why the preview doesn't work.
+- 2026-12-29 — "Opening…" and "Saving…" appear only after 0.3 s — both usually take less (48 megapixels opened in 0.18 s on a Mac), and a message that flashes by is worse than none.
+- 2026-12-29 — A preset file can be dropped on the window, like an image — it used to answer "Use a PNG", which is no help. It replaces the pipeline without asking, because undo brings it back.

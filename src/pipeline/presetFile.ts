@@ -10,6 +10,11 @@ import { type Preset, PresetError, presetFromJson, presetToJson } from './preset
 /** For the file picker. ".sip.jsonc" files count as ".jsonc". */
 export const PRESET_FILE_TYPES = ['.jsonc', '.json'] as const
 
+/** By the name: browsers don't know the type of a .jsonc file. */
+export function firstPresetFile(files: readonly File[]): File | undefined {
+  return files.find((f) => PRESET_FILE_TYPES.some((type) => f.name.toLowerCase().endsWith(type)))
+}
+
 export function presetToText(preset: Preset): string {
   return JSON.stringify(presetToJson(preset), null, 2) + '\n'
 }
