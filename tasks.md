@@ -118,8 +118,9 @@ Several steps each. Needs A: Sticker outline makes room like Extend does, and Ed
 - [x] 4.12 Pinch to zoom on touch screens
 - [x] 4.13 Drag a handle to make the effect panel bigger or smaller
 - [x] 4.14 Replace colors: click points on the preview, and the connected area of similar color around each becomes transparent or another color. Includes running CPU steps in the engine
-- [ ] 4.15 Gradient map: brightness becomes a color from a gradient, such as dark = navy, bright = cream
-- [ ] 4.9 Watch one person use it without helping; fix the biggest problem
+- [x] 4.15 Gradient map: brightness becomes a color from a gradient, such as dark = navy, bright = cream. Includes the gradient setting: a bar with 2 to 8 colors
+- [x] 4.16 Gradient: a linear or radial gradient over the whole picture, over one color, over areas picked by clicking, or behind it in transparent areas, with blend modes
+- [x] 4.9 Watch one person use it without helping; fix the biggest problem
 
 ## Phase 5: `sip_pass` and the custom shader block
 

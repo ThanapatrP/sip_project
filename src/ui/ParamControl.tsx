@@ -1,7 +1,9 @@
+import type { Gradient } from '../color/gradient'
 import type { Palette } from '../color/palettes'
 import { hexToRgb, type RGB, rgbToHex } from '../color/rgb'
 import type { ImagePoint } from '../pipeline/frame'
 import type { Param, ParamValue } from '../pipeline/params'
+import { GradientControl } from './GradientControl'
 import { PaletteControl } from './PaletteControl'
 import { PointsControl } from './PointsControl'
 import { Slider } from './Slider'
@@ -79,6 +81,9 @@ export function ParamControl({ param, value, onChange }: Props) {
 
     case 'palette':
       return <PaletteControl label={param.label} value={value as Palette} onChange={onChange} />
+
+    case 'gradient':
+      return <GradientControl label={param.label} value={value as Gradient} onChange={onChange} />
 
     case 'points':
       return <PointsControl label={param.label} value={value as readonly ImagePoint[]} onChange={onChange} />

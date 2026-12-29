@@ -4,7 +4,7 @@ A web app for stylized image effects such as halftone, posterize, outline and di
 
 **Try it:** [sip-project-blush.vercel.app](https://sip-project-blush.vercel.app)
 
-**Status:** early development. You can open an image, chain effects, save the chain as a preset file, and save the result as a PNG. Images larger than 2048 px are scaled down. Effects so far: Bayer dithering and palette snap (colors from the image, from another image, or a built-in palette), posterize, halftone, edge lines, replace colors, chroma key, sticker outline, color control, invert, downscale, upscale and crop / extend.
+**Status:** early development. You can open an image, chain effects, save the chain as a preset file, and save the result as a PNG. Images larger than 2048 px are scaled down. Effects so far: Bayer dithering and palette snap (colors from the image, from another image, or a built-in palette), posterize, halftone, edge lines, gradient, gradient map, replace colors, chroma key, sticker outline, color control, invert, downscale, upscale and crop / extend.
 
 ## Stack
 

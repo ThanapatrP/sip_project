@@ -8,6 +8,8 @@ import { colorControl } from './colorControl'
 import { cropExtend } from './cropExtend'
 import { downscale } from './downscale'
 import { edgeLines } from './edgeLines'
+import { gradient } from './gradient'
+import { gradientMap } from './gradientMap'
 import { halftone } from './halftone'
 import { invert } from './invert'
 import { paletteSnap } from './paletteSnap'
@@ -23,6 +25,8 @@ export const EFFECTS: readonly AnyEffect[] = [
   posterize,
   halftone,
   edgeLines,
+  gradient,
+  gradientMap,
   replaceColors,
   chromaKey,
   stickerOutline,

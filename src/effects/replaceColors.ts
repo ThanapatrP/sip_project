@@ -1,3 +1,4 @@
+import { edgeWidth } from '../fill/edgeWidth'
 import { fillInWorker } from '../fill/fillInWorker'
 import { defineEffect } from '../pipeline/effect'
 import { toPixel } from '../pipeline/frame'
@@ -28,8 +29,7 @@ export const replaceColors = defineEffect({
         fillInWorker(input, {
           points: params.points.map((point) => toPixel(point, region, input)),
           tolerance: params.tolerance,
-          // At least one pixel, so that small images get soft edges too.
-          edge: params.softness === 0 ? 0 : Math.max(1, Math.round(params.softness * Math.min(input.width, input.height))),
+          edge: edgeWidth(params.softness, input),
           color: params.fill === 'color' ? params.color : null,
         }),
     },

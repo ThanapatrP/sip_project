@@ -5,7 +5,7 @@
 import type { Block } from '../pipeline/block'
 import type { ChainHost } from '../pipeline/chain'
 import { MAX_WORKING_SIZE, workingSize } from '../image/sourceImage'
-import type { AnyEffect, CpuImage, ImageSample, ShaderPass } from '../pipeline/effect'
+import type { AnyEffect, CpuImage, CpuStep, ImageSample, ShaderPass } from '../pipeline/effect'
 import { type Frame, regionOf, type Size, WHOLE_IMAGE } from '../pipeline/frame'
 import { EffectProgram } from './effectProgram'
 import { SAMPLE_FRAGMENT, SAMPLE_SIZE } from './glsl/sample'
@@ -55,6 +55,11 @@ export class BlockRunner implements ChainHost<GLFrame> {
    * itself once nobody uses that image any more.
    */
   private readonly analyses = new WeakMap<GLFrame, { effect: AnyEffect; params: Block['params']; result: unknown }>()
+  /** The same for CPU steps that list what they use. Up to 16 MB per image. */
+  private readonly cpuResults = new WeakMap<
+    GLFrame,
+    { step: CpuStep<Block['params'], unknown>; params: Block['params']; data: Uint8ClampedArray }
+  >()
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl
@@ -108,7 +113,8 @@ export class BlockRunner implements ChainHost<GLFrame> {
       for (const step of block.effect.steps) {
         let output: GLFrame
         if (step.kind === 'cpu') {
-          const data = await step.run(this.readPixels(prev), { params: block.params, analysis, region: prev.region })
+          if (step.isIdle?.(block.params)) continue
+          const data = await this.runCpuStep(step, block, prev, prev === input, analysis)
           // `input` may have been freed while we waited.
           if (!isCurrent()) return null
           output = this.upload(data, prev, block.effect.name)
@@ -126,6 +132,23 @@ export class BlockRunner implements ChainHost<GLFrame> {
       // Nobody else sees the images between two steps. Free the last ones, also if a step fails.
       for (const frame of new Set([prev, base])) if (frame !== result && frame !== input) this.release(frame)
     }
+  }
+
+  /** The step's result, or the one from last time if nothing it depends on has changed. */
+  private async runCpuStep(
+    step: CpuStep<Block['params'], unknown>,
+    { params }: Block,
+    prev: GLFrame,
+    isFirst: boolean,
+    analysis: unknown,
+  ): Promise<Uint8ClampedArray> {
+    const { uses } = step
+    const known = this.cpuResults.get(prev)
+    if (uses && known?.step === step && uses.every((name) => known.params[name] === params[name])) return known.data
+    const data = await step.run(this.readPixels(prev), { params, analysis, region: prev.region })
+    // Only for the block's input: images between two steps are new every time.
+    if (uses && isFirst) this.cpuResults.set(prev, { step, params, data })
+    return data
   }
 
   /** All pixels of a frame, in normal memory. Waits until the GPU has finished everything so far. */

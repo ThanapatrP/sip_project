@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { PRESET_FILE_TYPES, presetFileName, presetFromText, presetToText } from '../pipeline/presetFile'
 import { usePipeline } from '../pipeline/store'
 import { platform } from '../platform'
@@ -24,6 +24,30 @@ export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
   const openPreset = usePipeline((s) => s.openPreset)
   const [isOpen, setIsAdding] = useState(false)
   const isAdding = isOpen && !onAddEffect
+  const actions = useRef<HTMLDivElement>(null)
+  const dropdown = useRef<HTMLDivElement>(null)
+
+  // Like any dropdown, a click elsewhere or Escape closes it. The buttons don't
+  // count as elsewhere: "Cancel" would close it, and its click open it again.
+  useEffect(() => {
+    if (!isAdding) return
+    const onPointerDown = ({ target }: PointerEvent) => {
+      const isInside = [actions, dropdown].some((ref) => ref.current?.contains(target as Node))
+      if (!isInside) setIsAdding(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setIsAdding(false)
+      actions.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus()
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [isAdding])
+
   const [error, setError] = useState<string | null>(null)
 
   const open = async () => {
@@ -56,7 +80,7 @@ export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
       besideTitle={<UndoButtons />}
       wrap
       action={
-        <div className="flex flex-wrap gap-2">
+        <div ref={actions} className="flex flex-wrap gap-2">
           <Button onClick={open} title="Replace the pipeline with one from a preset file">
             Open preset…
           </Button>
@@ -68,6 +92,18 @@ export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
           </Button>
         </div>
       }
+      dropdown={
+        isAdding && (
+          <div ref={dropdown} className="flex min-h-0 flex-col">
+            <AddEffectList
+              onPick={(effect) => {
+                addBlock(effect)
+                setIsAdding(false)
+              }}
+            />
+          </div>
+        )
+      }
     >
       {error && (
         <p role="alert" className="mb-3 rounded-md bg-red-950/90 px-3 py-2 text-sm break-words text-red-200">
@@ -78,14 +114,6 @@ export function PipelinePanel({ onOpenBlock, onAddEffect }: Props) {
         <p className="mb-2 truncate text-sm text-neutral-400" title={presetInfo.note}>
           {presetInfo.name}
         </p>
-      )}
-      {isAdding && (
-        <AddEffectList
-          onPick={(effect) => {
-            addBlock(effect)
-            setIsAdding(false)
-          }}
-        />
       )}
       {isEmpty ? (
         <p className="text-sm text-neutral-500">No effects yet. Effects run from top to bottom.</p>

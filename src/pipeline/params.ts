@@ -3,9 +3,12 @@
 // of the values the effect receives. Presets store only the values, by name
 // (except points, which belong to one image).
 
+import type { Gradient } from '../color/gradient'
 import type { Palette } from '../color/palettes'
 import type { RGB } from '../color/rgb'
 import type { ImagePoint } from './frame'
+
+type ShowIfValue = string | number | boolean
 
 /** What all kinds of params have. */
 interface ParamBase {
@@ -13,8 +16,9 @@ interface ParamBase {
   /**
    * Shows the control only while other params have these values, for settings
    * that do nothing otherwise. The value itself is kept, and saved in presets.
+   * A list means any of its values.
    */
-  readonly showIf?: Readonly<Record<string, string | number | boolean>>
+  readonly showIf?: Readonly<Record<string, ShowIfValue | readonly ShowIfValue[]>>
 }
 
 /** Shown as a slider. */
@@ -60,6 +64,12 @@ export interface PaletteParam extends ParamBase {
   readonly default: Palette
 }
 
+/** Colors that run into each other. Shown as a bar with a handle for each color. Built-in effects only. */
+export interface GradientParam extends ParamBase {
+  readonly type: 'gradient'
+  readonly default: Gradient
+}
+
 /**
  * Places on the picture, picked by clicking on the preview. They belong to the
  * opened image: presets leave them out, and opening another image removes them.
@@ -69,7 +79,7 @@ export interface PointsParam extends ParamBase {
   readonly default: readonly ImagePoint[]
 }
 
-export type Param = NumberParam | BoolParam | ColorParam | SelectParam | PaletteParam | PointsParam
+export type Param = NumberParam | BoolParam | ColorParam | SelectParam | PaletteParam | GradientParam | PointsParam
 
 /** An effect's params by name. The names are what presets store, so renaming one breaks old presets. */
 export type ParamSchema = Readonly<Record<string, Param>>
@@ -85,9 +95,11 @@ export type ParamValue<P extends Param> = P extends NumberParam
         ? P['options'][number] // one of the listed options, e.g. 2 | 4 | 8
         : P extends PaletteParam
           ? Palette
-          : P extends PointsParam
-            ? readonly ImagePoint[]
-            : never
+          : P extends GradientParam
+            ? Gradient
+            : P extends PointsParam
+              ? readonly ImagePoint[]
+              : never
 
 /**
  * The values for a whole schema: { strength: { type: 'float', … } } becomes
@@ -104,5 +116,7 @@ export function defaultParams<S extends ParamSchema>(schema: S): ParamValues<S> 
 
 /** Whether a param's control has any effect right now (see `showIf`). */
 export function isShown(param: Param, params: ParamValues<ParamSchema>): boolean {
-  return Object.entries(param.showIf ?? {}).every(([name, value]) => params[name] === value)
+  return Object.entries(param.showIf ?? {}).every(([name, value]) =>
+    [value].flat().includes(params[name] as ShowIfValue),
+  )
 }
