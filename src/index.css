@@ -4,6 +4,17 @@
    A phone on its side is as wide as a small window, but much less high. */
 @custom-variant desktop (@media (width >= 48rem) and (height >= 30rem));
 
+@theme {
+  /* For BusyMessage: invisible for the first 0.3 s. */
+  --animate-appear-late: appear-late 1ms 300ms backwards;
+
+  @keyframes appear-late {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 :root {
   color-scheme: dark;
 }

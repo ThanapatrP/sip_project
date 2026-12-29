@@ -126,6 +126,17 @@ function withoutPoints(state: PipelineState) {
   }
 }
 
+/**
+ * Calls `callback` after every edit, also undo, redo and opening a preset, but not
+ * when only the selection changed. Returns a function that stops it.
+ */
+export function onEdit(callback: () => void): () => void {
+  return usePipeline.subscribe(({ blocks }, { blocks: old }) => {
+    // Block by block: clearPoints() makes a new list even if there was nothing to clear.
+    if (blocks !== old && (blocks.length !== old.length || blocks.some((block, i) => block !== old[i]))) callback()
+  })
+}
+
 const firstBlock = createBlock(bayerDither)
 
 export const usePipeline = create<PipelineState>()((set) => {

@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bayerDither } from '../effects/bayerDither'
 import { colorControl } from '../effects/colorControl'
 import { invert } from '../effects/invert'
 import { replaceColors } from '../effects/replaceColors'
 import { createBlock } from './block'
-import { usePipeline } from './store'
+import { onEdit, usePipeline } from './store'
 
 const state = () => usePipeline.getState()
 const names = () => state().blocks.map((b) => b.effect.id)
@@ -230,5 +230,42 @@ describe('points', () => {
     state().clearPoints()
     state().blocks.forEach((block, i) => expect(block).toBe(blocks[i]))
     expect(state().past).toHaveLength(2)
+  })
+})
+
+describe('onEdit', () => {
+  it('reports every edit, undo and redo, and nothing else', () => {
+    const callback = vi.fn()
+    const stop = onEdit(callback)
+    const { id } = state().blocks[0]
+
+    state().setParam(id, 'strength', 0.5)
+    expect(callback).toHaveBeenCalledTimes(1)
+    state().addBlock(replaceColors)
+    expect(callback).toHaveBeenCalledTimes(2)
+    state().undo()
+    state().redo()
+    expect(callback).toHaveBeenCalledTimes(4)
+
+    state().selectBlock(id)
+    state().setPicking(true)
+    state().endEdit()
+    state().clearPoints() // there are none
+    state().setParam(id, 'strength', 0.5) // the same value
+    expect(callback).toHaveBeenCalledTimes(4)
+
+    stop()
+    state().removeBlock(id)
+    expect(callback).toHaveBeenCalledTimes(4)
+  })
+
+  it('reports it when points are cleared', () => {
+    state().addBlock(replaceColors)
+    state().setParam(state().selectedId!, 'points', [{ x: 0.5, y: 0.5 }])
+    const callback = vi.fn()
+    const stop = onEdit(callback)
+    state().clearPoints()
+    stop()
+    expect(callback).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import { flushSync } from 'react-dom'
-import { Renderer, type RenderResult, ShaderError } from '../gl'
+import { Renderer, type RenderResult } from '../gl'
 import type { SourceImage } from '../image/sourceImage'
 import { WHOLE_IMAGE } from '../pipeline/frame'
 import { usePipeline } from '../pipeline/store'
-import { ShaderErrorPanel } from './ShaderErrorPanel'
+import { RenderError } from './RenderError'
 import type { View } from './view/viewTransform'
 
 /** What the parent can ask this component to do, through its ref. */
@@ -25,6 +25,8 @@ interface Props {
   result: RenderResult
   /** Called after every render, also when nothing about the size changed. */
   onResult(result: RenderResult): void
+  /** The preview can't work at all, for example without WebGL2. */
+  onSetupError(error: unknown): void
 }
 
 // The WebGL canvas, placed by pan/zoom.
@@ -35,7 +37,7 @@ interface Props {
 // the view and the zoom % use one coordinate system, the opened image, and the
 // picture stays in place when its number of pixels changes. After a crop or an
 // extend, the canvas covers only the region that the result shows.
-export function ImageView({ ref, image, view, showOriginal, result, onResult }: Props) {
+export function ImageView({ ref, image, view, showOriginal, result, onResult, onSetupError }: Props) {
   const { bitmap } = image
   const allBlocks = usePipeline((s) => s.blocks)
   // While picking points, the picture stops at the block they are for. It would
@@ -46,7 +48,6 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult }: 
     [allBlocks, lastId],
   )
   const rendererRef = useRef<Renderer | null>(null)
-  const [setupError, setSetupError] = useState<unknown>(null)
   const [renderError, setRenderError] = useState<unknown>(null)
 
   // A callback ref: React calls it with the canvas element when the element
@@ -64,7 +65,7 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult }: 
     try {
       renderer = new Renderer(canvas)
     } catch (e) {
-      setSetupError(e)
+      onSetupError(e)
       // Always return a cleanup, even an empty one: if a ref callback returns
       // nothing, React calls it again with null when the element goes away.
       return () => {}
@@ -74,7 +75,7 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult }: 
       renderer.dispose()
       rendererRef.current = null
     }
-  }, [])
+  }, [onSetupError])
 
   // Uploading and rendering are separate effects because they are needed at
   // different times. An upload copies the whole image to the GPU (up to 16 MB),
@@ -127,8 +128,6 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult }: 
   const x = view ? view.x + shown.region.x * image.width * view.scale : 0
   const y = view ? view.y + shown.region.y * image.height * view.scale : 0
 
-  const error = setupError ?? renderError
-
   return (
     <>
       <canvas
@@ -149,15 +148,9 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult }: 
           imageRendering: shownPixelSize > 1 ? 'pixelated' : 'auto',
         }}
       />
-      {error !== null && (
+      {renderError !== null && (
         <div className="absolute inset-x-4 top-4 cursor-auto select-text">
-          {error instanceof ShaderError ? (
-            <ShaderErrorPanel error={error} />
-          ) : (
-            <p role="alert" className="rounded-md bg-red-950/90 px-3 py-2 text-sm text-red-200">
-              {(error as Error).message}
-            </p>
-          )}
+          <RenderError error={renderError} />
         </div>
       )}
     </>

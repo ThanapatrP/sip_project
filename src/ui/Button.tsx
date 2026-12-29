@@ -1,22 +1,24 @@
 import type { KeyboardEvent } from 'react'
 
 const STYLE =
-  'shrink-0 rounded-md px-3 py-1.5 text-sm text-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-400'
+  'shrink-0 rounded-md px-3 py-1.5 text-sm text-neutral-100 focus-visible:outline-2 focus-visible:outline-neutral-400 disabled:bg-neutral-800/50 disabled:text-neutral-600'
 
 interface ButtonProps {
   onClick(): void
   title?: string
+  disabled?: boolean
   /** For a button that shows and hides something: whether that is visible now. */
   expanded?: boolean
   children: string
 }
 
-export function Button({ onClick, title, expanded, children }: ButtonProps) {
+export function Button({ onClick, title, disabled, expanded, children }: ButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       title={title}
+      disabled={disabled}
       aria-expanded={expanded}
       className={`${STYLE} bg-neutral-800 hover:bg-neutral-700`}
     >
@@ -29,6 +31,7 @@ interface HoldButtonProps {
   isHeld: boolean
   onHeldChange(isHeld: boolean): void
   title?: string
+  disabled?: boolean
   children: string
 }
 
@@ -39,13 +42,14 @@ interface HoldButtonProps {
 //    pointer has left it. Losing the capture covers release and cancel alike.
 //  - Blur covers switching windows or tabs while a key is down: the keyup then
 //    goes somewhere else.
-export function HoldButton({ isHeld, onHeldChange, title, children }: HoldButtonProps) {
+export function HoldButton({ isHeld, onHeldChange, title, disabled, children }: HoldButtonProps) {
   const isHoldKey = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter'
 
   return (
     <button
       type="button"
       title={title}
+      disabled={disabled}
       aria-pressed={isHeld}
       onPointerDown={(e) => {
         if (e.button !== 0) return
