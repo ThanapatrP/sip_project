@@ -224,6 +224,7 @@ Each param is described once, and its control, default value and TypeScript type
 | `color` | color picker | `[r, g, b]`, sRGB 0–1 |
 | `select` | dropdown | one of its `options` (built-in effects only: `sip_pass` has no hint for it) |
 | `palette` | swatches, and a place to drop an image to take the colors from | list of 1 to 32 colors, each `[r, g, b]`, sRGB 0–1 |
+| `gradient` | a bar with a handle for each color (built-in effects only) | list of 2 to 8 stops `{ "at": 0–1, "color": [r, g, b] }`, sorted by `at`, sRGB 0–1. Two at the same place give a hard edge |
 | `points` | a button to pick places by clicking on the preview (built-in effects only) | never saved: they belong to one image. In the app, `{ x, y }` as fractions of the opened image |
 
 A number can have a unit (`%`, `px` or `°`), and any param can be hidden while it does nothing, depending on other params (`showIf`). Hidden values are still saved.
@@ -276,6 +277,7 @@ Plain vector inputs come with custom shaders (Phase 5).
 - Distance to the nearest visible pixel (the *Sticker outline* effect: a border around the shape)
 - Chroma key: distance in OKLab to the key color and its shades, which lie on a line through black (the *Chroma key* effect). It looks only at colors, so parts of the subject in the same color disappear too
 - Flood fill: from a point, keep stepping to neighbors whose OKLab distance to the color at the point is small enough (the *Replace colors* effect). Pixels along the edge are unmixed: how far they lie on the line from the background color to the subject color is the share of the subject
+- Gradient lookup: find the two colors on either side of a place from 0 to 1, and mix them in OKLab by how far it is between them. *Gradient map* uses a pixel's OKLab lightness as the place
 - GPU versions of the above as fragment shaders
 
 ## Roadmap
@@ -349,3 +351,5 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-28 — Undo and redo cover the pipeline (blocks, their settings, opening a preset), not the image, the zoom or the selection; 100 steps, gone after a reload. One slider drag, from press to release, is one step — undoing pixel by pixel would be useless.
 - 2026-12-28 — New effect: Replace colors — Chroma key looks only at color, so it also eats greenish parts of the subject and is little use without a green screen. Replace colors changes only the area connected to points the user clicks, so nothing disappears by surprise. It fills with transparency or a color. Chroma key stays until both have been compared on real pictures.
 - 2026-12-28 — Presets leave out the points of Replace colors but keep the block — points only fit the image they were picked on, and the block still shows where the step belongs. For the same reason, opening another image removes them.
+- 2026-12-29 — New param type `gradient` (2 to 8 colors), shared by Gradient map and Gradient — two effects need it, so a real editor is worth it. Built-in effects only, like `select`.
+- 2026-12-29 — Gradient map and Gradient are two separate effects — they share only the color lookup; angle, shape and where to apply it mean nothing for a gradient map.

@@ -5,6 +5,7 @@
 // a newer version of the app. So reading one checks everything, and says what
 // is wrong and in which block, instead of failing later inside a shader.
 
+import { type Gradient, MAX_STOPS, MIN_STOPS } from '../color/gradient'
 import { MAX_PALETTE, type Palette } from '../color/palettes'
 import type { RGB } from '../color/rgb'
 import { findEffect } from '../effects/registry'
@@ -158,6 +159,8 @@ function isValid(param: Param, value: unknown): value is ParamValue<Param> {
       return param.options.includes(value as string | number)
     case 'palette':
       return isPalette(value)
+    case 'gradient':
+      return isGradient(value)
     case 'points':
       return false // never in a preset, see withoutPoints()
   }
@@ -165,6 +168,16 @@ function isValid(param: Param, value: unknown): value is ParamValue<Param> {
 
 function isPalette(value: unknown): value is Palette {
   return Array.isArray(value) && value.length >= 1 && value.length <= MAX_PALETTE && value.every(isColor)
+}
+
+function isGradient(value: unknown): value is Gradient {
+  if (!Array.isArray(value) || value.length < MIN_STOPS || value.length > MAX_STOPS) return false
+  let last = 0
+  return value.every((stop) => {
+    if (!isObject(stop) || typeof stop.at !== 'number' || stop.at < last || stop.at > 1) return false
+    last = stop.at
+    return isColor(stop.color)
+  })
 }
 
 function isColor(value: unknown): value is RGB {
@@ -186,6 +199,8 @@ function expected(param: Param): string {
       return `one of ${param.options.map((option) => JSON.stringify(option)).join(', ')}`
     case 'palette':
       return `a list of 1 to ${MAX_PALETTE} colors, each three numbers from 0 to 1`
+    case 'gradient':
+      return `a list of ${MIN_STOPS} to ${MAX_STOPS} colors like { "at": 0.5, "color": [1, 0.5, 0] }, sorted by "at", from 0 to 1`
     case 'points':
       return 'left out, because points belong to one image'
   }
