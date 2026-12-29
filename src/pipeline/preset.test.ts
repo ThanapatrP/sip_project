@@ -15,6 +15,7 @@ const everyParam: AnyEffect = defineEffect({
     tint: { type: 'color', label: 'Tint', default: [1, 0.5, 0.2] },
     shape: { type: 'select', label: 'Shape', options: ['circle', 4], default: 'circle' },
     inks: { type: 'palette', label: 'Inks', default: [[0, 0, 0]] },
+    fade: { type: 'gradient', label: 'Fade', default: [{ at: 0, color: [0, 0, 0] }, { at: 1, color: [1, 1, 1] }] },
   },
   steps: [],
 })
@@ -25,6 +26,7 @@ const roundTrip = (preset: Preset) => presetFromJson(JSON.parse(JSON.stringify(p
 /** Without the id, which is new every time. */
 const content = ({ effect, params, enabled, name, note }: Block) => ({ effect, params, enabled, name, note })
 
+const BLACK_AT = (at: number) => ({ at, color: [0, 0, 0] })
 const valid = { type: 'builtin', effect: 'every-param', version: 2 }
 const open = (block: unknown) => presetFromJson({ format: 1, blocks: [block] }, find)
 
@@ -82,7 +84,15 @@ describe('presets', () => {
           name: 'mine',
           note: 'a note',
           enabled: false,
-          params: { size: 0.123456789, colors: 5, invert: true, tint: [0, 128 / 255, 1], shape: 4, inks: [[0, 1, 0.5], [0.2, 0, 1]] },
+          params: {
+            size: 0.123456789,
+            colors: 5,
+            invert: true,
+            tint: [0, 128 / 255, 1],
+            shape: 4,
+            inks: [[0, 1, 0.5], [0.2, 0, 1]],
+            fade: [{ at: 0.1, color: [1, 0, 0] }, { at: 0.123456789, color: [0, 0.2, 1] }],
+          },
         },
         ...EFFECTS.map(createBlock),
       ],
@@ -115,6 +125,11 @@ describe('presets', () => {
       params: { size: 0.5, colors: 8, invert: false, tint: [1, 0.5, 0.2], shape: 'circle' },
     })
     expect(open({ ...valid, params: { size: 1 } }).blocks[0].params).toMatchObject({ size: 1, colors: 8 })
+  })
+
+  it('keeps a gradient, also with two colors at the same place', () => {
+    const fade = [BLACK_AT(0), BLACK_AT(0.5), { at: 0.5, color: [1, 0.5, 0] }]
+    expect(roundTrip(open({ ...valid, params: { fade } })).blocks[0].params.fade).toEqual(fade)
   })
 
   it('accepts a preset without blocks', () => {
@@ -152,6 +167,11 @@ describe('presets', () => {
     ['an unknown option', { ...valid, params: { shape: 'star' } }, /"shape" must be one of "circle", 4/],
     ['a palette without colors', { ...valid, params: { inks: [] } }, /"inks" must be a list of 1 to 32 colors/],
     ['too many colors', { ...valid, params: { inks: Array(33).fill([0, 0, 0]) } }, /"inks" must be a list/],
+    ['a gradient with one color', { ...valid, params: { fade: [BLACK_AT(0)] } }, /"fade" must be a list of 2 to 8 colors/],
+    ['a gradient with too many colors', { ...valid, params: { fade: Array(9).fill(BLACK_AT(0)) } }, /"fade" must be a list/],
+    ['an unsorted gradient', { ...valid, params: { fade: [BLACK_AT(0.6), BLACK_AT(0.5)] } }, /sorted by "at"/],
+    ['a gradient beyond 1', { ...valid, params: { fade: [BLACK_AT(0), BLACK_AT(1.1)] } }, /"fade" must be a list/],
+    ['a gradient color without a place', { ...valid, params: { fade: [BLACK_AT(0), { color: [0, 0, 0] }] } }, /"fade" must be a list/],
     ['a palette with a hex color', { ...valid, params: { inks: [[0, 0, 0], '#fff'] } }, /"inks" must be a list/],
   ])('rejects %s', (_, block, message) => {
     expect(() => open(block)).toThrow(message)

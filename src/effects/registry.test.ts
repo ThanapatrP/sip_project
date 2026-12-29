@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_STOPS, MIN_STOPS } from '../color/gradient'
 import { defaultParams } from '../pipeline/params'
 import { EFFECTS, findEffect } from './registry'
 
@@ -45,6 +46,12 @@ describe.each(EFFECTS.map((effect) => [effect.id, effect] as const))('%s', (_id,
           expect(channel).toBeGreaterThanOrEqual(0)
           expect(channel).toBeLessThanOrEqual(1)
         }
+      } else if (param.type === 'gradient') {
+        const { length } = param.default
+        expect(length >= MIN_STOPS && length <= MAX_STOPS).toBe(true)
+        const places = param.default.map(({ at }) => at)
+        expect(places).toEqual(places.toSorted((a, b) => a - b))
+        for (const v of param.default.flatMap(({ at, color }) => [at, ...color])) expect(v >= 0 && v <= 1).toBe(true)
       }
     }
   })
