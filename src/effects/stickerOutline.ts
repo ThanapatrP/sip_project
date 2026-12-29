@@ -38,8 +38,9 @@ float alpha_at(ivec2 p) {
   return isInside ? texelFetch(PREV, p, 0).a : 0.0;
 }
 
-// How far the shape reaches past the middle of a visible pixel: 0.5 for a hard
-// edge, and for a soft one, where alpha passes 0.5. Below 0 if it isn't visible.
+// How far the shape reaches past the middle of a pixel that is at least half
+// visible: 0.5 for a hard edge, and for a soft one, where alpha passes 0.5.
+// Below 0 for other pixels.
 float edge_position(ivec2 p) {
   float here = alpha_at(p);
   if (here < 0.5) return -1.0;
@@ -49,19 +50,29 @@ float edge_position(ivec2 p) {
   return emptiest < 0.5 ? (here - 0.5) / (here - emptiest) : 1.0;
 }
 
-// Finds the nearest visible pixel in this row. Writes its distance to r and its
-// edge position to g. An 8-bit texture holds distances up to 254 px; 255 means
-// "nothing found".
+// The alpha of a pixel that is less than half visible. 0 if it is more than that, or can't be seen.
+float faint_alpha(ivec2 p) {
+  float a = alpha_at(p);
+  return a >= 0.05 && a < 0.5 ? a : 0.0;
+}
+
+// Finds the nearest pixel in this row that is at least half visible, and writes
+// its distance to r and its edge position to g. The same for the nearest faint
+// pixel: distance in b, alpha in a. An 8-bit texture holds distances up to
+// 254 px; 255 means "nothing found".
 void fragment() {
   ivec2 here = ivec2(gl_FragCoord.xy);
+  vec2 faint = vec2(1.0, 0.0);
   for (int d = 0; d <= u_reach; d++) {
+    float alpha = max(faint_alpha(here - ivec2(d, 0)), faint_alpha(here + ivec2(d, 0)));
+    if (faint.x == 1.0 && alpha > 0.0) faint = vec2(float(d) / 255.0, alpha);
     float position = max(edge_position(here - ivec2(d, 0)), edge_position(here + ivec2(d, 0)));
     if (position >= 0.0) {
-      COLOR = vec4(float(d) / 255.0, position, 0.0, 1.0);
+      COLOR = vec4(float(d) / 255.0, position, faint);
       return;
     }
   }
-  COLOR = vec4(1.0);
+  COLOR = vec4(1.0, 0.0, faint);
 }
 `
 
@@ -76,8 +87,10 @@ uniform vec3 u_color;
 float distance_through(int y, int dy) {
   if (y < 0 || y >= textureSize(PREV, 0).y) return 1e9;
   vec4 found = texelFetch(PREV, ivec2(int(gl_FragCoord.x), y), 0);
-  float dx = round(found.r * 255.0);
-  return dx == 255.0 ? 1e9 : length(vec2(dx, dy)) + 0.5 - found.g;
+  vec2 dx = round(found.rb * 255.0);
+  float solid = dx.x == 255.0 ? 1e9 : length(vec2(dx.x, dy)) + 0.5 - found.g;
+  float faint = dx.y == 255.0 ? 1e9 : length(vec2(dx.y, dy)) + 1.0 - found.a;
+  return min(solid, faint);
 }
 
 // Pushes "partly there" towards 0 or 1. 0 = leave it as it is, 1 = only 0 and 1.

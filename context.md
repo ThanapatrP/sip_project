@@ -355,3 +355,4 @@ _(add entries as `YYYY-MM-DD — decision — reason`)_
 - 2026-12-29 — New param type `gradient` (2 to 8 colors), shared by Gradient map and Gradient — two effects need it, so a real editor is worth it. Built-in effects only, like `select`.
 - 2026-12-29 — Gradient map and Gradient are two separate effects — they share only the color lookup; angle, shape and where to apply it mean nothing for a gradient map.
 - 2026-12-29 — Gradient can be limited to one color, to picked areas (the flood fill of Replace colors) or to transparent areas — matching by color alone also changes similar colors elsewhere, like Chroma key does. Overlay is the default blend, because normal hides the whole picture.
+- 2026-12-29 — Sticker outline goes around everything that is at least 5% visible, not 50% — fainter rim pixels stayed see-through where the border didn't reach them. This means a soft shadow gets a solid backing too, like on a real sticker.
