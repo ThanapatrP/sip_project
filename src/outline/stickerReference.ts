@@ -16,6 +16,10 @@
 // With only "visible or not", the border would copy every 1 px step of a
 // slanted edge. The picture hides those steps with half-transparent pixels, so
 // they also tell where in the pixel the edge really is (see edgePosition).
+//
+// Faint pixels (less than half visible) belong to the shape too, or they would
+// stay see-through where the border doesn't reach them. Step 1 looks for them
+// separately, because their edge is found in another way.
 
 import type { RGB } from '../color/rgb'
 import type { Size } from '../pipeline/frame'
@@ -28,15 +32,17 @@ interface Pixels extends Size {
 /** Step 1 stores its distance in one 8-bit value, so this one means "nothing found". */
 const NOTHING = 255
 
+/** Fainter pixels than this don't count as part of the shape: leftovers that nobody can see. */
+const FAINTEST = 0.05
+
 /** 0–1, and 0 outside the image. */
 function alphaAt({ width, height, data }: Pixels, x: number, y: number): number {
   return x >= 0 && y >= 0 && x < width && y < height ? data[(y * width + x) * 4 + 3] / 255 : 0
 }
 
 /**
- * How far the shape reaches past the middle of a visible pixel, 0–1. At least
- * half visible counts as part of the shape, so a soft shadow doesn't. The edge
- * is where alpha passes 0.5 on the way to the emptiest neighbor, if it changes
+ * How far the shape reaches past the middle of a pixel that is at least half
+ * visible, 0–1. The edge is where alpha passes 0.5 on the way to the emptiest neighbor, if it changes
  * evenly in between. For a hard edge that is 0.5: the side of the pixel.
  */
 function edgePosition(image: Pixels, x: number, y: number): number {
@@ -51,44 +57,61 @@ function edgePosition(image: Pixels, x: number, y: number): number {
 }
 
 export interface RowDistances {
-  /** To the nearest visible pixel in the same row, or NOTHING. */
+  /** To the nearest pixel in the same row that is at least half visible, or NOTHING. */
   readonly distance: Uint8Array
   /** The edgePosition of that pixel, times 255. */
   readonly position: Uint8Array
+  /** To the nearest faint pixel in the same row, or NOTHING. */
+  readonly faintDistance: Uint8Array
+  /** The alpha of that pixel, 0–255. */
+  readonly faintAlpha: Uint8Array
 }
 
-/** Step 1: for each pixel, the nearest visible one in its row. */
+/** Step 1: for each pixel, the nearest visible ones in its row. */
 export function rowDistances(image: Pixels, reach: number): RowDistances {
   const { width, height } = image
   const distance = new Uint8Array(width * height).fill(NOTHING)
   const position = new Uint8Array(width * height)
+  const faintDistance = new Uint8Array(width * height).fill(NOTHING)
+  const faintAlpha = new Uint8Array(width * height)
   for (let i = 0; i < width * height; i++) {
     const [x, y] = [i % width, Math.floor(i / width)]
     for (let d = 0; d <= reach && distance[i] === NOTHING; d++) {
+      const faint = Math.max(...[x - d, x + d].map((px) => alphaAt(image, px, y)).filter((a) => a < 0.5))
+      if (faintDistance[i] === NOTHING && faint >= FAINTEST) {
+        faintDistance[i] = d
+        faintAlpha[i] = Math.round(faint * 255)
+      }
       const found = [x - d, x + d].filter((px) => alphaAt(image, px, y) >= 0.5)
       if (found.length === 0) continue
       distance[i] = d
       position[i] = Math.round(Math.max(...found.map((px) => edgePosition(image, px, y))) * 255)
     }
   }
-  return { distance, position }
+  return { distance, position, faintDistance, faintAlpha }
 }
 
 /**
  * Step 2: the distance from the middle of pixel (x, y) to the nearest visible
  * pixel, corrected for where the edge is in that pixel. For hard edges that is
  * just the distance between the two middles. Infinity if nothing is in reach.
+ *
+ * A faint pixel is covered from its far side up to its alpha: at 0.2, the edge is
+ * 0.3 before its middle. So it is never further than 1 from itself, and the
+ * border, which is at least 1 thick, always fills it.
  */
 export function distanceToShape(rows: RowDistances, { width, height }: Size, x: number, y: number, reach: number) {
   let best = Infinity
   // Further rows can't beat what we have once dy alone is already longer. The
-  // correction is half a pixel at most.
+  // correction makes it shorter by half a pixel at most.
   for (let dy = 0; dy <= reach && dy - 0.5 < best; dy++) {
     for (const row of [y - dy, y + dy]) {
       if (row < 0 || row >= height) continue
-      const dx = rows.distance[row * width + x]
-      if (dx === NOTHING) continue
-      best = Math.min(best, Math.hypot(dx, dy) + 0.5 - rows.position[row * width + x] / 255)
+      const i = row * width + x
+      const dx = rows.distance[i]
+      if (dx !== NOTHING) best = Math.min(best, Math.hypot(dx, dy) + 0.5 - rows.position[i] / 255)
+      const faintDx = rows.faintDistance[i]
+      if (faintDx !== NOTHING) best = Math.min(best, Math.hypot(faintDx, dy) + 1 - rows.faintAlpha[i] / 255)
     }
   }
   return best

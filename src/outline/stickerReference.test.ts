@@ -75,8 +75,28 @@ describe('stickerOutline', () => {
 
   it('leaves no gap behind a soft edge', () => {
     const soft = draw(16, 1, (x) => [255, 255, 255, 255, 200, 128, 60, 10][x] ?? 0)
-    // The shape is half visible in the middle of pixel 5, so the border ends in the middle of pixel 9.
-    expect(alphaRow(stickerOutline(soft, 4, WHITE), 16, 0).slice(0, 11)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 0.5, 0])
+    // Pixel 6 is the last one that can be seen, and about a quarter covered. The border ends 4 px after that.
+    expect(alphaRow(stickerOutline(soft, 4, WHITE), 16, 0).slice(0, 12)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.2, 0])
+  })
+
+  it('fills everything that can be seen, however soft or faint', () => {
+    const disc = (fade: number) => (x: number, y: number) => (12 - Math.hypot(x - 30, y - 30)) / fade + 0.5
+    const spot = (x: number, y: number) => (x > 50 && x < 55 && y > 25 && y < 35 ? 0.3 : disc(1)(x, y))
+    const hole = (x: number, y: number) => (Math.hypot(x - 30, y - 30) < 8 ? 0.3 : disc(1)(x, y))
+    for (const shape of [disc(1), disc(4), disc(16), spot, hole]) {
+      const image = draw(60, 60, (x, y) => Math.round(255 * Math.min(Math.max(shape(x, y), 0), 1)))
+      for (const thickness of [1, 1.28, 4]) {
+        for (const sharpness of [0, 0.5, 1]) {
+          const out = stickerOutline(image, thickness, WHITE, sharpness)
+          for (let i = 3; i < out.length; i += 4) if (image.data[i] >= 0.05 * 255) expect(out[i]).toBeCloseTo(1, 6)
+        }
+      }
+    }
+  })
+
+  it('ignores leftovers that are too faint to see', () => {
+    const dust = draw(9, 9, (x, y) => (x === 4 && y === 4 ? 10 : 0))
+    expect(stickerOutline(dust, 2, WHITE).filter((_, i) => i % 4 === 3 && i !== (4 * 9 + 4) * 4 + 3).every((a) => a === 0)).toBe(true)
   })
 
   it('has only full and empty pixels at the highest sharpness', () => {
