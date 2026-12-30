@@ -32,9 +32,19 @@ export function Divider({ share, min, max, onChange, onReset }: Props) {
   const onKeyDown = (e: KeyboardEvent) => {
     // Toward the preview makes the panel bigger.
     const [bigger, smaller] = isSideBySide ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
-    if (e.key !== bigger && e.key !== smaller) return
-    e.preventDefault()
-    change(share + (e.key === bigger ? 0.05 : -0.05))
+    if (e.key === bigger || e.key === smaller) {
+      e.preventDefault()
+      change(share + (e.key === bigger ? 0.05 : -0.05))
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      change(min)
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      change(max)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      onReset()
+    }
   }
 
   const release = () => {
@@ -49,6 +59,7 @@ export function Divider({ share, min, max, onChange, onReset }: Props) {
       aria-valuenow={Math.round(share * 100)}
       aria-valuemin={min * 100}
       aria-valuemax={max * 100}
+      title="Drag to resize, double-click or press Enter to reset"
       tabIndex={0}
       onKeyDown={onKeyDown}
       onDoubleClick={onReset}

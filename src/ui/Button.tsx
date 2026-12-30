@@ -57,8 +57,17 @@ export function HoldButton({ isHeld, onHeldChange, title, disabled, children }: 
         onHeldChange(true)
       }}
       onLostPointerCapture={() => onHeldChange(false)}
-      onKeyDown={(e) => isHoldKey(e) && onHeldChange(true)}
-      onKeyUp={(e) => isHoldKey(e) && onHeldChange(false)}
+      onKeyDown={(e) => {
+        if (!isHoldKey(e)) return
+        // Stops Space from scrolling and prevents firing a duplicate click on release.
+        e.preventDefault()
+        onHeldChange(true)
+      }}
+      onKeyUp={(e) => {
+        if (!isHoldKey(e)) return
+        e.preventDefault()
+        onHeldChange(false)
+      }}
       onBlur={() => onHeldChange(false)}
       // On touch screens a long press would open a menu or select the label.
       onContextMenu={(e) => e.preventDefault()}

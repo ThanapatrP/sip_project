@@ -169,10 +169,13 @@ export function PreviewArea({ image, error, onClearError, opening, isDragging, o
 
       <div
         ref={viewportRef}
+        tabIndex={isWorking ? 0 : undefined}
+        role={isWorking ? 'region' : undefined}
+        aria-label={isWorking ? 'Image preview. Use arrow keys to pan, plus and minus to zoom, 0 to fit.' : undefined}
         // Not without an image: capturing the pointer would keep clicks from the button.
         {...(isWorking && viewportHandlers)}
         // touch-none: fingers move and zoom the picture instead of the page.
-        className={`relative min-h-0 flex-1 overflow-hidden ${isWorking ? `touch-none select-none ${points ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}` : ''}`}
+        className={`relative min-h-0 flex-1 overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-neutral-400 ${isWorking ? `touch-none select-none ${points ? 'cursor-crosshair' : isPanning ? 'cursor-grabbing' : 'cursor-grab'}` : ''}`}
       >
         {setupError !== null ? (
           <div className="absolute inset-0 flex items-center justify-center p-4">

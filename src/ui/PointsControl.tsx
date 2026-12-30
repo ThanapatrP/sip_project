@@ -21,9 +21,15 @@ export function PointsControl({ label, value, onChange }: Props) {
 
   useEffect(() => {
     if (!isPicking) return
-    const onKeyDown = (e: KeyboardEvent) => e.key === 'Escape' && setPicking(false)
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Capture phase + stopPropagation: exits picking without also closing a phone settings popup.
+      e.preventDefault()
+      e.stopPropagation()
+      setPicking(false)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [isPicking, setPicking])
 
   const hint = isPicking

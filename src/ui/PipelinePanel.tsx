@@ -27,23 +27,35 @@ export function PipelinePanel({ presetFile, onOpenBlock, onAddEffect }: Props) {
   const actions = useRef<HTMLDivElement>(null)
   const dropdown = useRef<HTMLDivElement>(null)
 
-  // Like any dropdown, a click elsewhere or Escape closes it. The buttons don't
-  // count as elsewhere: "Cancel" would close it, and its click open it again.
+  // Like any dropdown, a click elsewhere, tabbing away or Escape closes it.
+  // The trigger button doesn't count as elsewhere: "Cancel" closes it directly.
   useEffect(() => {
     if (!isAdding) return
+    const trigger = actions.current?.querySelector<HTMLElement>('[aria-expanded]')
+    // Move keyboard focus into the list so arrow keys and Enter work right away.
+    dropdown.current?.querySelector<HTMLButtonElement>('button')?.focus()
+
     const onPointerDown = ({ target }: PointerEvent) => {
       const isInside = [actions, dropdown].some((ref) => ref.current?.contains(target as Node))
       if (!isInside) setIsAdding(false)
     }
+    const onFocusIn = ({ target }: FocusEvent) => {
+      const node = target as Node | null
+      const isInside = dropdown.current?.contains(node) || trigger?.contains(node)
+      if (!isInside) setIsAdding(false)
+    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      e.preventDefault()
       setIsAdding(false)
-      actions.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus()
+      trigger?.focus()
     }
     window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('focusin', onFocusIn)
     window.addEventListener('keydown', onKeyDown)
     return () => {
       window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('focusin', onFocusIn)
       window.removeEventListener('keydown', onKeyDown)
     }
   }, [isAdding])
@@ -73,6 +85,7 @@ export function PipelinePanel({ presetFile, onOpenBlock, onAddEffect }: Props) {
               onPick={(effect) => {
                 addBlock(effect)
                 setIsAdding(false)
+                actions.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus()
               }}
             />
           </div>

@@ -10,9 +10,21 @@ function isTyping(target: EventTarget | null) {
   return target instanceof HTMLTextAreaElement || (target instanceof HTMLElement && target.isContentEditable)
 }
 
-// By the letter, so it is right on layouts that move the Z, like the German one.
+// By the letter, so it is right on layouts that move the Z/Y, like the German one.
 // On layouts without Latin letters, like the Thai one, by the key's position.
-const isZ = (e: KeyboardEvent) => (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'z' : e.code === 'KeyZ')
+const isKey = (e: Pick<KeyboardEvent, 'key' | 'code'>, letter: string, code: string) =>
+  /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === letter : e.code === code
+
+/** Which history action a key press asks for, if any (Cmd/Ctrl+Z, Shift+Z, or Ctrl+Y). */
+export function undoAction(
+  e: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>,
+): 'undo' | 'redo' | null {
+  if (e.altKey) return null
+  if ((e.metaKey || e.ctrlKey) && isKey(e, 'z', 'KeyZ')) return e.shiftKey ? 'redo' : 'undo'
+  // Standard Windows redo shortcut.
+  if (e.ctrlKey && !e.metaKey && !e.shiftKey && isKey(e, 'y', 'KeyY')) return 'redo'
+  return null
+}
 
 // The keyboard shortcuts for undo and redo, and what counts as one step.
 //
@@ -33,11 +45,10 @@ export function useUndoKeys() {
         if (e.key === 'Enter' || e.key === 'Tab') endEdit()
         return
       }
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && isZ(e)) {
+      const action = undoAction(e)
+      if (action) {
         e.preventDefault()
-        const { undo, redo } = usePipeline.getState()
-        if (e.shiftKey) redo()
-        else undo()
+        usePipeline.getState()[action]()
         return
       }
       // A key that is held down repeats, and stays one edit.

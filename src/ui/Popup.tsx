@@ -16,16 +16,23 @@ interface Props {
 export function Popup({ label, onClose, children }: Props) {
   // What had focus before, to give it back after closing.
   const [opener] = useState(() => document.activeElement)
-  useEffect(() => () => {
-    if (opener instanceof HTMLElement) opener.focus()
-  }, [opener])
+  useEffect(
+    () => () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    },
+    [opener],
+  )
 
   return (
     <div
       className="absolute inset-0 z-20 flex flex-col bg-black/60 p-3"
       // Only the dimmed area itself, not what is inside the window.
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return
+        e.preventDefault()
+        onClose()
+      }}
     >
       <div
         role="dialog"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { colorAt, type Gradient, gradientToCss, insertStop } from './gradient'
+import { colorAt, type Gradient, gradientToCss, insertStop, nextStopAt } from './gradient'
 import { srgbToOklab } from './oklab'
 import type { RGB } from './rgb'
 
@@ -77,6 +77,18 @@ describe('insertStop', () => {
   it('goes after a stop at the same place', () => {
     expect(insertStop(two, { at: 0, color: RED }).index).toBe(1)
     expect(insertStop(two, { at: 1, color: RED }).index).toBe(2)
+  })
+})
+
+describe('nextStopAt', () => {
+  it('picks the midpoint of the widest gap', () => {
+    expect(nextStopAt([{ at: 0, color: BLACK }, { at: 1, color: WHITE }])).toBe(0.5)
+    expect(nextStopAt([{ at: 0, color: BLACK }, { at: 0.2, color: RED }, { at: 1, color: WHITE }])).toBe(0.6)
+  })
+
+  it('also considers empty space before the first or after the last stop', () => {
+    expect(nextStopAt([{ at: 0.6, color: BLACK }, { at: 0.8, color: WHITE }])).toBe(0.3)
+    expect(nextStopAt([{ at: 0.2, color: BLACK }, { at: 0.4, color: WHITE }])).toBe(0.7)
   })
 })
 

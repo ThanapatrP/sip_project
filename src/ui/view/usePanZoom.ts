@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PointerEvent, RefObject } from 'react'
+import type { KeyboardEvent, PointerEvent, RefObject } from 'react'
 import { type Region, WHOLE_IMAGE } from '../../pipeline/frame'
 import { fitView, panBy, pinch, union, wheelZoomFactor, zoomAt, type Point, type Size, type View } from './viewTransform'
 
 /** A press that moves less than this, in CSS pixels, is a tap and not a drag. */
 const TAP_DISTANCE = 6
+/** How far one arrow press pans the preview, in CSS pixels (Shift multiplies by 3). */
+const KEY_PAN = 40
+/** How much one +/- key press zooms the preview. */
+const KEY_ZOOM = 1.25
 
 /**
  * Pan (left-drag, or one finger) and zoom (mouse wheel, trackpad, or two
@@ -101,6 +105,35 @@ export function usePanZoom(
 
   /** For the whole viewport, so that a finger next to the picture counts too. */
   const viewportHandlers = {
+    onKeyDown(e: KeyboardEvent<HTMLElement>) {
+      if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
+      const el = viewportRef.current
+      if (!el) return
+
+      const step = e.shiftKey ? KEY_PAN * 3 : KEY_PAN
+      const pan: Record<string, [number, number]> = {
+        ArrowLeft: [step, 0],
+        ArrowRight: [-step, 0],
+        ArrowUp: [0, step],
+        ArrowDown: [0, -step],
+      }
+      if (e.key in pan) {
+        const [dx, dy] = pan[e.key]
+        following.current = null
+        setView((v) => v && panBy(v, dx, dy))
+      } else if (e.key === '+' || e.key === '=') {
+        following.current = null
+        setView((v) => v && zoomAt(v, KEY_ZOOM, el.clientWidth / 2, el.clientHeight / 2))
+      } else if (e.key === '-' || e.key === '_') {
+        following.current = null
+        setView((v) => v && zoomAt(v, 1 / KEY_ZOOM, el.clientWidth / 2, el.clientHeight / 2))
+      } else if (e.key === '0') {
+        fit()
+      } else {
+        return
+      }
+      e.preventDefault()
+    },
     onPointerDown(e: PointerEvent<HTMLElement>) {
       if (e.button !== 0) return // left button only
       // Text in an error message can still be selected.

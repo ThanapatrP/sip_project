@@ -41,7 +41,7 @@ export function ParamControl({ param, value, onChange }: Props) {
             type="checkbox"
             checked={value as boolean}
             onChange={(e) => onChange(e.target.checked)}
-            className="size-4 accent-neutral-300"
+            className="size-4 rounded-sm accent-neutral-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-400"
           />
         </label>
       )
@@ -54,7 +54,7 @@ export function ParamControl({ param, value, onChange }: Props) {
             type="color"
             value={rgbToHex(value as RGB)}
             onChange={(e) => onChange(hexToRgb(e.target.value))}
-            className="h-7 w-12 cursor-pointer rounded border border-neutral-700 bg-transparent"
+            className="h-7 w-12 cursor-pointer rounded border border-neutral-700 bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-400"
           />
         </label>
       )

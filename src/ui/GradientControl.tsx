@@ -1,6 +1,15 @@
 import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { colorAt, type Gradient, type GradientStop, gradientToCss, insertStop, MAX_STOPS, MIN_STOPS } from '../color/gradient'
+import {
+  colorAt,
+  type Gradient,
+  type GradientStop,
+  gradientToCss,
+  insertStop,
+  MAX_STOPS,
+  MIN_STOPS,
+  nextStopAt,
+} from '../color/gradient'
 import { hexToRgb, rgbToHex } from '../color/rgb'
 import { usePipeline } from '../pipeline/store'
 import { Button } from './Button'
@@ -34,6 +43,7 @@ export function GradientControl({ label, value, onChange }: Props) {
   const track = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const endEdit = usePipeline((s) => s.endEdit)
+  const canAdd = value.length < MAX_STOPS
   const canRemove = value.length > MIN_STOPS
 
   const select = (index: number) => {
@@ -47,6 +57,13 @@ export function GradientControl({ label, value, onChange }: Props) {
     const { gradient, index } = insertStop(others, stop)
     flushSync(() => onChange(gradient))
     select(index)
+  }
+
+  const add = () => {
+    if (!canAdd) return
+    endEdit()
+    const at = nextStopAt(value)
+    place(value, { at, color: colorAt(value, at) })
   }
 
   const remove = () => {
@@ -136,21 +153,26 @@ export function GradientControl({ label, value, onChange }: Props) {
           ))}
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="flex items-center gap-2">
           <input
             type="color"
             aria-label="Selected color"
             value={rgbToHex(value[selected].color)}
             onChange={(e) => onChange(value.with(selected, { ...value[selected], color: hexToRgb(e.target.value) }))}
-            className="h-7 w-12 cursor-pointer rounded border border-neutral-700 bg-transparent"
+            className="h-7 w-12 cursor-pointer rounded border border-neutral-700 bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-400"
           />
           <span className="text-neutral-400 tabular-nums">at {Math.round(value[selected].at * 100)}%</span>
         </label>
-        {canRemove && <Button onClick={remove}>Remove</Button>}
+        <div className="flex gap-2">
+          {canAdd && <Button onClick={add}>Add color</Button>}
+          {canRemove && <Button onClick={remove}>Remove</Button>}
+        </div>
       </div>
       <p className="text-neutral-500">
-        {value.length < MAX_STOPS ? 'Click the bar to add a color, drag a dot to move it.' : `${MAX_STOPS} colors is the most.`}
+        {canAdd
+          ? 'Click the bar to add a color; drag a dot or use arrow keys to move it.'
+          : `${MAX_STOPS} colors is the most.`}
       </p>
     </div>
   )

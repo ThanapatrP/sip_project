@@ -49,6 +49,21 @@ export function insertStop(gradient: Gradient, stop: GradientStop): { gradient: 
   return { gradient: gradient.toSpliced(index, 0, stop), index }
 }
 
+/** A sensible spot for a newly added stop: the middle of the widest gap. */
+export function nextStopAt(gradient: Gradient): number {
+  const points = [0, ...gradient.map(({ at }) => at), 1]
+  let bestStart = 0
+  let bestWidth = -1
+  for (let i = 0; i < points.length - 1; i++) {
+    const width = points[i + 1] - points[i]
+    if (width > bestWidth) {
+      bestWidth = width
+      bestStart = points[i]
+    }
+  }
+  return Math.round((bestStart + bestWidth / 2) * 100) / 100
+}
+
 /** How many pieces the CSS version has between two stops. */
 const CSS_PIECES = 8
 
