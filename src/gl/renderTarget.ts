@@ -9,6 +9,8 @@
 // pixels at once, so some would read old values and some new ones; WebGL
 // refuses the draw. So every pass needs an output that isn't its input.
 
+import { GLContextLostError } from './context'
+
 /**
  * An empty texture with the format every frame uses (context.md → Pixel
  * conventions). Left bound, so the caller can upload into it right away. The
@@ -16,6 +18,7 @@
  */
 export function createFrameTexture(gl: WebGL2RenderingContext, width: number, height: number): WebGLTexture {
   const texture = gl.createTexture()
+  if (!texture) throw gl.isContextLost() ? new GLContextLostError() : new Error('Could not create a texture.')
   gl.bindTexture(gl.TEXTURE_2D, texture)
   // texStorage2D reserves fixed-size storage once ("immutable" texture):
   // 1 level (no mipmaps, the smaller copies used when shrinking a texture;
@@ -43,6 +46,10 @@ export interface RenderTarget {
 export function createRenderTarget(gl: WebGL2RenderingContext, width: number, height: number): RenderTarget {
   const texture = createFrameTexture(gl, width, height)
   const framebuffer = gl.createFramebuffer()
+  if (!framebuffer) {
+    gl.deleteTexture(texture)
+    throw gl.isContextLost() ? new GLContextLostError() : new Error('Could not create a framebuffer.')
+  }
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
   // A framebuffer can have several outputs; color 0 is where COLOR goes.
   // WebGL2 guarantees RGBA8 textures can be drawn into, so there is no need to

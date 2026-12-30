@@ -62,7 +62,13 @@ export function PreviewArea({ image, error, onClearError, opening, isDragging, o
   useEffect(() => onEdit(() => setSaveError(null)), [])
   // Doesn't go away by itself: the browser would have to change.
   const [setupError, setSetupError] = useState<unknown>(null)
-  const isWorking = image !== null && setupError === null
+  // Temporary while the browser resets the GPU; clears when webglcontextrestored fires.
+  const [isContextLost, setIsContextLost] = useState(false)
+  const handleContextLostChange = useCallback((lost: boolean) => {
+    setIsContextLost(lost)
+    if (lost) setShowOriginal(false)
+  }, [])
+  const isWorking = image !== null && setupError === null && !isContextLost
   const [result, setResult] = useState<RenderResult>(NO_RESULT)
   // Keeps the old object if nothing changed, so that dragging most sliders
   // doesn't re-render this component on every step.
@@ -183,6 +189,7 @@ export function PreviewArea({ image, error, onClearError, opening, isDragging, o
             result={result}
             onResult={updateResult}
             onSetupError={setSetupError}
+            onContextLostChange={handleContextLostChange}
           />
         ) : (
           // The key restarts the delay of appear-late: a quick start shows nothing before the example.
@@ -199,6 +206,20 @@ export function PreviewArea({ image, error, onClearError, opening, isDragging, o
         )}
 
         {isWorking && view && points && <PointMarkers points={points} image={image} view={view} />}
+
+        {/* ImageView stays mounted underneath so its canvas still receives webglcontextrestored. */}
+        {isContextLost && setupError === null && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-neutral-900/90 p-4 text-center">
+            <div className="max-w-md">
+              <ErrorMessage>
+                The GPU was reset, so the preview stopped. It should come back on its own in a moment.
+              </ErrorMessage>
+            </div>
+            <Button onClick={() => location.reload()} title="Starts again with the example image">
+              Reload
+            </Button>
+          </div>
+        )}
 
         {isDragging && (
           <div className="pointer-events-none absolute inset-3 flex items-center justify-center rounded-lg border-2 border-dashed border-neutral-500 bg-neutral-900/80">

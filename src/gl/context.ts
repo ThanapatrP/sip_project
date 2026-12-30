@@ -12,6 +12,18 @@ export class GLUnavailableError extends Error {
 }
 
 /**
+ * Thrown when a GL call fails because the browser reset the GPU context.
+ * The renderer recovers automatically when the context comes back, so this is
+ * normally caught internally; one-off contexts (like sampleBitmap) surface it.
+ */
+export class GLContextLostError extends Error {
+  constructor() {
+    super('The GPU was reset. Wait a moment and try again, or reload the page.')
+    this.name = 'GLContextLostError'
+  }
+}
+
+/**
  * Gets a WebGL2 context for `canvas`.
  *
  * Calling this again on the same canvas returns the *same* context (that's

@@ -27,6 +27,8 @@ interface Props {
   onResult(result: RenderResult): void
   /** The preview can't work at all, for example without WebGL2. */
   onSetupError(error: unknown): void
+  /** Called when the browser resets the GPU context, and again once it comes back. */
+  onContextLostChange(isLost: boolean): void
 }
 
 // The WebGL canvas, placed by pan/zoom.
@@ -37,7 +39,7 @@ interface Props {
 // the view and the zoom % use one coordinate system, the opened image, and the
 // picture stays in place when its number of pixels changes. After a crop or an
 // extend, the canvas covers only the region that the result shows.
-export function ImageView({ ref, image, view, showOriginal, result, onResult, onSetupError }: Props) {
+export function ImageView({ ref, image, view, showOriginal, result, onResult, onSetupError, onContextLostChange }: Props) {
   const { bitmap } = image
   const allBlocks = usePipeline((s) => s.blocks)
   // While picking points, the picture stops at the block they are for. It would
@@ -49,6 +51,9 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult, on
   )
   const rendererRef = useRef<Renderer | null>(null)
   const [renderError, setRenderError] = useState<unknown>(null)
+  // Bumped each time the GPU context comes back, so the upload and render
+  // effects run again with the current bitmap and blocks.
+  const [restoreCount, setRestoreCount] = useState(0)
 
   // A callback ref: React calls it with the canvas element when the element
   // appears, and calls the function it returns when the element goes away.
@@ -59,35 +64,53 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult, on
   // In dev, StrictMode attaches, detaches and re-attaches once on the same
   // canvas. That works because dispose() frees our program but leaves the
   // context alive (see gl/context.ts).
-  const canvasRef = useCallback((canvas: HTMLCanvasElement | null) => {
-    if (!canvas) return
-    let renderer: Renderer
-    try {
-      renderer = new Renderer(canvas)
-    } catch (e) {
-      onSetupError(e)
-      // Always return a cleanup, even an empty one: if a ref callback returns
-      // nothing, React calls it again with null when the element goes away.
-      return () => {}
-    }
-    rendererRef.current = renderer
-    return () => {
-      renderer.dispose()
-      rendererRef.current = null
-    }
-  }, [onSetupError])
+  const canvasRef = useCallback(
+    (canvas: HTMLCanvasElement | null) => {
+      if (!canvas) return
+      let renderer: Renderer
+      try {
+        renderer = new Renderer(canvas, {
+          onContextLost() {
+            setRenderError(null)
+            onContextLostChange(true)
+          },
+          onContextRestored() {
+            onContextLostChange(false)
+            setRestoreCount((n) => n + 1)
+          },
+          onRestoreError(error) {
+            onContextLostChange(false)
+            onSetupError(error)
+          },
+        })
+      } catch (e) {
+        onSetupError(e)
+        // Always return a cleanup, even an empty one: if a ref callback returns
+        // nothing, React calls it again with null when the element goes away.
+        return () => {}
+      }
+      rendererRef.current = renderer
+      onContextLostChange(renderer.isContextLost)
+      return () => {
+        renderer.dispose()
+        rendererRef.current = null
+      }
+    },
+    [onContextLostChange, onSetupError],
+  )
 
   // Uploading and rendering are separate effects because they are needed at
   // different times. An upload copies the whole image to the GPU (up to 16 MB),
-  // so it runs only for a new image. Rendering stays on the GPU, so it can run
-  // on every slider step. Panning and zooming re-render this component but
-  // only change CSS, so none of these effects run for them.
+  // so it runs only for a new image (or after a lost GPU context comes back).
+  // Rendering stays on the GPU, so it can run on every slider step. Panning
+  // and zooming re-render this component but only change CSS, so none of these
+  // effects run for them.
   //
   // Ref callbacks run before effects, so the renderer already exists here.
   // Effects run in the order they are written: a new image is uploaded, then rendered.
   useEffect(() => {
     rendererRef.current?.setImage(bitmap)
-  }, [bitmap])
+  }, [bitmap, restoreCount])
 
   useEffect(() => {
     // A failed render keeps the last good result on screen, with the error over it.
@@ -100,7 +123,7 @@ export function ImageView({ ref, image, view, showOriginal, result, onResult, on
         if (next) onResult(next)
       })
     }, setRenderError)
-  }, [bitmap, blocks, onResult])
+  }, [bitmap, blocks, onResult, restoreCount])
 
   // A layout effect, for the same reason: it redraws before the browser paints the new position.
   useLayoutEffect(() => {

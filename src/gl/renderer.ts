@@ -23,7 +23,7 @@ import type { Block } from '../pipeline/block'
 import { BlockChain } from '../pipeline/chain'
 import type { PaletteUse, Region, Size } from '../pipeline/frame'
 import { BlockRunner, type GLFrame, sourceFrame } from './blockRunner'
-import { createContext } from './context'
+import { createContext, GLContextLostError } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
 import { DISPLAY_FRAGMENT_SHADER } from './glsl/display'
 import { createFrameTexture } from './renderTarget'
@@ -39,45 +39,77 @@ export interface RenderResult extends Size {
   readonly usedPalettes: Readonly<Record<string, PaletteUse>>
 }
 
+export interface RendererCallbacks {
+  /** The browser reset the GPU context; the canvas can't draw until it comes back. */
+  onContextLost?(): void
+  /** The GPU context came back and is ready again; re-upload the image and render. */
+  onContextRestored?(): void
+  /** Setting up the restored context failed for a reason other than another loss. */
+  onRestoreError?(error: unknown): void
+}
+
 export class Renderer {
   private readonly gl: WebGL2RenderingContext
-  private readonly displayProgram: WebGLProgram
-  private readonly runner: BlockRunner
-  private readonly chain: BlockChain<GLFrame>
+  private readonly canvas: HTMLCanvasElement
+  private readonly callbacks: RendererCallbacks
+  private displayProgram: WebGLProgram | null = null
+  private runner: BlockRunner | null = null
+  private chain: BlockChain<GLFrame> | null = null
   private source: GLFrame | null = null
   /** The pipeline's last finished output. Belongs to `chain`, so never freed here. */
   private result: GLFrame | null = null
   /** The newest render() call, for toPng() to wait for. */
   private rendering: Promise<unknown> = Promise.resolve()
   private showOriginal = false
+  private contextLost = false
 
   /** Throws GLUnavailableError or ShaderError if the GPU can't be set up. */
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, callbacks: RendererCallbacks = {}) {
     const gl = (this.gl = createContext(canvas))
-    this.displayProgram = createProgram(gl, { vertex: FULLSCREEN_VERTEX_SHADER, fragment: DISPLAY_FRAGMENT_SHADER })
-    gl.useProgram(this.displayProgram)
-    gl.uniform1i(gl.getUniformLocation(this.displayProgram, 'u_image'), 0) // texture unit 0
-    this.runner = new BlockRunner(gl)
-    this.chain = new BlockChain(this.runner)
+    this.canvas = canvas
+    this.callbacks = callbacks
 
-    // Upload rules for our pixel conventions: no Y flip, no premultiplying.
-    // ImageBitmaps ignore these two flags (their own createImageBitmap
-    // options apply instead, see sourceImage.ts), but other sources, such as
-    // ImageData from CPU steps later, follow them. Set explicitly so it never
-    // depends on a default.
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    canvas.addEventListener('webglcontextlost', this.handleContextLost)
+    canvas.addEventListener('webglcontextrestored', this.handleContextRestored)
+
+    if (gl.isContextLost()) {
+      this.contextLost = true
+      return
+    }
+
+    try {
+      this.setupContext()
+    } catch (e) {
+      if (e instanceof GLContextLostError || gl.isContextLost()) {
+        this.contextLost = true
+        return
+      }
+      canvas.removeEventListener('webglcontextlost', this.handleContextLost)
+      canvas.removeEventListener('webglcontextrestored', this.handleContextRestored)
+      throw e
+    }
+  }
+
+  /** Whether the GPU context is currently lost and waiting to be restored. */
+  get isContextLost(): boolean {
+    return this.contextLost || this.gl.isContextLost()
   }
 
   /** Uploads `bitmap` as the source image, replacing any previous one. Shows nothing until render(). */
   setImage(bitmap: ImageBitmap) {
+    if (this.isContextLost || !this.chain) return
     const gl = this.gl
     const { width, height } = bitmap
     this.deleteImages()
 
-    const texture = createFrameTexture(gl, width, height)
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
-    this.source = sourceFrame(texture, width, height)
+    try {
+      const texture = createFrameTexture(gl, width, height)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
+      this.source = sourceFrame(texture, width, height)
+    } catch (e) {
+      if (e instanceof GLContextLostError || gl.isContextLost()) return
+      throw e
+    }
   }
 
   /**
@@ -85,7 +117,7 @@ export class Renderer {
    * another render() starts before this one is done, this one's result is
    * dropped, and it returns null. Rejects, with a ShaderError if a shader
    * doesn't compile, and then the last good result stays on screen. Does
-   * nothing before setImage().
+   * nothing before setImage(), or while the GPU context is lost.
    */
   render(blocks: readonly Block[]): Promise<RenderResult | null> {
     const rendering = this.run(blocks)
@@ -94,13 +126,21 @@ export class Renderer {
   }
 
   private async run(blocks: readonly Block[]): Promise<RenderResult | null> {
-    if (!this.source) return null
-    const result = await this.chain.run(this.source, blocks)
-    if (!result) return null // outdated: a newer render() takes over
-    this.result = result
-    this.show()
-    const { width, height, region, meta } = result
-    return { width, height, region, limitedBlocks: meta.limitedBlocks ?? [], usedPalettes: meta.usedPalettes ?? {} }
+    if (this.isContextLost || !this.source || !this.chain) return null
+    const chain = this.chain
+    try {
+      const result = await chain.run(this.source, blocks)
+      // Outdated run, or the context was lost/restored while a CPU step waited.
+      if (!result || chain !== this.chain || this.isContextLost) return null
+      this.result = result
+      this.show()
+      const { width, height, region, meta } = result
+      return { width, height, region, limitedBlocks: meta.limitedBlocks ?? [], usedPalettes: meta.usedPalettes ?? {} }
+    } catch (e) {
+      // A context loss mid-render makes GL calls fail; wait for the restore event instead of showing a shader error.
+      if (e instanceof GLContextLostError || this.gl.isContextLost()) return null
+      throw e
+    }
   }
 
   /** Switches between the pipeline's result and the image without any effects. */
@@ -110,6 +150,7 @@ export class Renderer {
   }
 
   private show() {
+    if (this.isContextLost || !this.displayProgram) return
     const frame = this.showOriginal ? this.source : this.result
     if (frame) this.display(frame)
   }
@@ -156,8 +197,8 @@ export class Renderer {
     } while (latest !== this.rendering)
 
     // A lost context draws nothing, which would save an empty image.
-    if (this.gl.isContextLost()) {
-      throw new Error("Couldn't save: the GPU was reset. Reload the page and try again.")
+    if (this.isContextLost || !this.displayProgram) {
+      throw new Error("Couldn't save: the GPU was reset. Wait a moment for the preview to come back, or reload the page.")
     }
     if (!this.result) throw new Error("Couldn't save: there is no result yet.")
 
@@ -179,16 +220,83 @@ export class Renderer {
    * remount can build a new Renderer on it (see context.ts).
    */
   dispose() {
+    this.canvas.removeEventListener('webglcontextlost', this.handleContextLost)
+    this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored)
+    this.teardownContext()
+  }
+
+  /** Builds the display program, upload state and pipeline runner on a live context. */
+  private setupContext() {
+    const gl = this.gl
+    const displayProgram = createProgram(gl, {
+      vertex: FULLSCREEN_VERTEX_SHADER,
+      fragment: DISPLAY_FRAGMENT_SHADER,
+    })
+    gl.useProgram(displayProgram)
+    gl.uniform1i(gl.getUniformLocation(displayProgram, 'u_image'), 0) // texture unit 0
+
+    // Upload rules for our pixel conventions: no Y flip, no premultiplying.
+    // ImageBitmaps ignore these two flags (their own createImageBitmap
+    // options apply instead, see sourceImage.ts), but other sources, such as
+    // ImageData from CPU steps later, follow them. Set explicitly so it never
+    // depends on a default.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+
+    this.displayProgram = displayProgram
+    this.runner = new BlockRunner(gl)
+    this.chain = new BlockChain(this.runner)
+  }
+
+  /** Drops every GPU object and cancels any in-flight run. Safe to call when the context is lost. */
+  private teardownContext() {
     this.deleteImages()
-    this.runner.dispose()
-    this.gl.deleteProgram(this.displayProgram)
+    this.runner?.dispose()
+    this.runner = null
+    this.chain = null
+    if (this.displayProgram) {
+      this.gl.deleteProgram(this.displayProgram)
+      this.displayProgram = null
+    }
+  }
+
+  private readonly handleContextLost = (event: Event) => {
+    // Calling preventDefault() tells the browser we can rebuild our GPU state
+    // and want it to restore the context when possible.
+    event.preventDefault()
+    this.contextLost = true
+    this.teardownContext()
+    this.callbacks.onContextLost?.()
+  }
+
+  private readonly handleContextRestored = () => {
+    // Start clean: every old texture, framebuffer and program belongs to the lost context.
+    this.teardownContext()
+    if (this.gl.isContextLost()) {
+      this.contextLost = true
+      return
+    }
+    try {
+      this.setupContext()
+    } catch (e) {
+      if (e instanceof GLContextLostError || this.gl.isContextLost()) {
+        this.contextLost = true
+        return
+      }
+      this.callbacks.onRestoreError?.(e)
+      return
+    }
+    this.contextLost = false
+    this.callbacks.onContextRestored?.()
   }
 
   private deleteImages() {
-    this.chain.reset()
+    this.chain?.reset()
     this.result = null
-    if (this.source) this.gl.deleteTexture(this.source.texture)
-    this.source = null
+    if (this.source) {
+      this.gl.deleteTexture(this.source.texture)
+      this.source = null
+    }
   }
 
   /** Sets the canvas's real pixel size: what the GPU draws into. Its size on screen is separate (CSS). */

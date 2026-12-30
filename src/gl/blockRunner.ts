@@ -7,6 +7,7 @@ import type { ChainHost } from '../pipeline/chain'
 import { MAX_WORKING_SIZE, workingSize } from '../image/sourceImage'
 import type { AnyEffect, CpuImage, CpuStep, ImageSample, ShaderPass } from '../pipeline/effect'
 import { type Frame, regionOf, type Size, WHOLE_IMAGE } from '../pipeline/frame'
+import { GLContextLostError } from './context'
 import { EffectProgram } from './effectProgram'
 import { SAMPLE_FRAGMENT, SAMPLE_SIZE } from './glsl/sample'
 import { createRenderTarget, deleteRenderTarget, type RenderTarget } from './renderTarget'
@@ -43,6 +44,7 @@ const MAX_FREE_TARGETS = 4
 
 export class BlockRunner implements ChainHost<GLFrame> {
   private readonly gl: WebGL2RenderingContext
+  private disposed = false
   /**
    * Compiled effect passes, by their GLSL code. Compiling can take many
    * milliseconds, so each pass is compiled once, when it is first drawn.
@@ -156,6 +158,9 @@ export class BlockRunner implements ChainHost<GLFrame> {
     const { gl } = this
     // Reading needs a framebuffer, and the source image has none of its own.
     const framebuffer = gl.createFramebuffer()
+    if (!framebuffer) {
+      throw gl.isContextLost() ? new GLContextLostError() : new Error('Could not create a framebuffer.')
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
     const data = new Uint8ClampedArray(width * height * 4)
@@ -255,12 +260,16 @@ export class BlockRunner implements ChainHost<GLFrame> {
   }
 
   release({ target, original }: GLFrame) {
+    // An async CPU step can finish its `finally` block after a context loss
+    // already tore this runner down; ignore it so dead handles aren't touched.
+    if (this.disposed) return
     if (target) this.pool.release(target)
     if (--original.users === 0 && original.target) this.pool.release(original.target)
   }
 
   /** Every frame must have been released before this. */
   dispose() {
+    this.disposed = true
     this.pool.clear()
     for (const program of this.programs.values()) program.dispose()
     this.programs.clear()
