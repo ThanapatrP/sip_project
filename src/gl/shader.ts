@@ -9,6 +9,7 @@
 // checks that what the vertex shader outputs matches what the fragment
 // shader reads.
 
+import { GLContextLostError } from './context'
 import { FULLSCREEN_VERTEX_SHADER } from './fullscreen'
 import { effectFragmentShader } from './glsl/header'
 import { parseShaderLog, type ShaderDiagnostic } from './shaderLog'
@@ -43,13 +44,19 @@ const STAGE_LABEL = {
 
 export function compileShader(gl: WebGL2RenderingContext, stage: ShaderStage, source: string): WebGLShader {
   const shader = gl.createShader(stage === 'vertex' ? gl.VERTEX_SHADER : gl.FRAGMENT_SHADER)
-  // createShader only returns null when the GPU context has been lost.
-  if (!shader) throw new Error('Could not create a shader: the GPU context may have been lost.')
+  // createShader returns null when the GPU context has been lost.
+  if (!shader) {
+    if (gl.isContextLost()) throw new GLContextLostError()
+    throw new Error('Could not create a shader.')
+  }
   gl.shaderSource(shader, source)
   gl.compileShader(shader)
   if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
     const log = gl.getShaderInfoLog(shader) ?? ''
     gl.deleteShader(shader)
+    // A lost context makes getShaderParameter return false/null with an empty
+    // log; report that instead of a misleading compile error.
+    if (gl.isContextLost()) throw new GLContextLostError()
     throw new ShaderError(stage, log, source)
   }
   return shader
@@ -73,6 +80,12 @@ export function createProgram(
   }
 
   const program = gl.createProgram()
+  if (!program) {
+    gl.deleteShader(vertex)
+    gl.deleteShader(fragment)
+    if (gl.isContextLost()) throw new GLContextLostError()
+    throw new Error('Could not create a shader program.')
+  }
   gl.attachShader(program, vertex)
   gl.attachShader(program, fragment)
   gl.linkProgram(program)
@@ -88,6 +101,7 @@ export function createProgram(
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     const log = gl.getProgramInfoLog(program) ?? ''
     gl.deleteProgram(program)
+    if (gl.isContextLost()) throw new GLContextLostError()
     throw new ShaderError('link', log)
   }
   return program
